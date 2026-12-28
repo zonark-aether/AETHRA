@@ -1,0 +1,595 @@
+
+/* ==================================================
+   AETHRA HOLOGRAM LAYOUT
+   Version 3.0
+   Responsive Layout + Character Animations
+================================================== */
+
+:root {
+    --aethra-panel-bg: rgba(13, 11, 30, 0.94);
+    --aethra-panel-border: rgba(174, 116, 255, 0.28);
+    --aethra-panel-glow: rgba(147, 51, 234, 0.17);
+    --aethra-panel-text: #e9ddff;
+    --aethra-panel-muted: #a99abd;
+}
+
+/* MAIN DASHBOARD */
+
+.dashboard.aethra-main-layout {
+    display: grid;
+    grid-template-columns: minmax(270px, 0.85fr) minmax(0, 1.7fr);
+    align-items: stretch;
+    gap: 22px;
+
+    width: 100%;
+    max-width: 1500px;
+    height: 700px;
+    min-height: 700px;
+
+    margin: 24px auto 0;
+}
+
+/* LEFT COLUMN */
+
+.aethra-left-column {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+
+    width: 100%;
+    height: 700px;
+    min-width: 0;
+    min-height: 0;
+    max-height: 700px;
+
+    overflow: hidden;
+}
+
+/* RECENTS BUTTON */
+
+.aethra-left-column > #menuBtn {
+    position: relative;
+    flex: 0 0 46px;
+
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+
+    width: 100%;
+    min-height: 46px;
+    margin: 0;
+    padding: 10px 14px;
+
+    color: var(--aethra-panel-text);
+    background: rgba(25, 19, 48, 0.9);
+
+    border: 1px solid var(--aethra-panel-border);
+    border-radius: 12px;
+
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 1px;
+
+    cursor: pointer;
+    transition: 0.25s ease;
+}
+
+.aethra-left-column > #menuBtn:hover {
+    border-color: rgba(196, 165, 255, 0.8);
+    background: rgba(100, 55, 160, 0.25);
+    box-shadow: 0 0 16px var(--aethra-panel-glow);
+}
+
+/* PORTAL BUTTON */
+
+.aethra-portal-control-area {
+    flex: 0 0 auto;
+    width: 100%;
+    min-width: 0;
+}
+
+.aethra-portal-control-area #moreBtn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+
+    width: 100%;
+    min-height: 48px;
+    padding: 10px 12px;
+
+    color: #eadcff;
+    background: linear-gradient(
+        110deg,
+        rgba(91, 33, 182, 0.34),
+        rgba(147, 51, 234, 0.18)
+    );
+
+    border: 1px solid rgba(174, 116, 255, 0.42);
+    border-radius: 13px;
+
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.6px;
+
+    cursor: pointer;
+    transition: 0.25s ease;
+
+    box-shadow: 0 0 16px rgba(147, 51, 234, 0.12);
+}
+
+.aethra-portal-control-area #moreBtn:hover {
+    background: rgba(126, 65, 220, 0.35);
+    border-color: rgba(196, 165, 255, 0.8);
+    box-shadow: 0 0 22px rgba(147, 51, 234, 0.3);
+    transform: translateY(-1px);
+}
+
+.aethra-portal-control-area #moreBtn:focus-visible,
+.aethra-left-column > #menuBtn:focus-visible {
+    outline: 2px solid #c4a5ff;
+    outline-offset: 3px;
+}
+
+/* HOLOGRAM PANEL */
+
+.aethra-hologram-panel {
+    position: relative;
+
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+
+    width: 100%;
+    min-width: 0;
+    min-height: 0;
+    height: 0;
+
+    padding: 16px;
+    overflow: hidden;
+
+    background:
+        radial-gradient(
+            ellipse at 50% 65%,
+            rgba(115, 47, 190, 0.14),
+            transparent 65%
+        ),
+        var(--aethra-panel-bg);
+
+    border: 1px solid var(--aethra-panel-border);
+    border-radius: 20px;
+
+    box-shadow:
+        0 0 25px var(--aethra-panel-glow),
+        inset 0 0 25px rgba(147, 51, 234, 0.04);
+
+    backdrop-filter: blur(16px);
+}
+
+.aethra-hologram-heading {
+    position: relative;
+    z-index: 5;
+
+    flex: 0 0 auto;
+
+    margin: 0 0 10px;
+    padding: 4px;
+
+    color: var(--aethra-panel-text);
+
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 1.7px;
+    line-height: 1.5;
+    text-align: center;
+    text-transform: uppercase;
+
+    text-shadow: 0 0 12px rgba(174, 116, 255, 0.55);
+}
+
+/* HOLOGRAM STAGE */
+
+.aethra-hologram-stage {
+    position: relative;
+    isolation: isolate;
+
+    flex: 1 1 auto;
+
+    width: 100%;
+    min-width: 0;
+    min-height: 0;
+
+    overflow: hidden;
+    border-radius: 14px;
+}
+
+.aethra-hologram-stage #aethraHologram {
+    position: absolute !important;
+    inset: 0 !important;
+
+    width: 100% !important;
+    height: 100% !important;
+    min-height: 0 !important;
+    max-height: 100% !important;
+
+    margin: 0 !important;
+    overflow: hidden !important;
+
+    border-radius: 14px;
+}
+
+/* CHARACTER IMAGE */
+
+.aethra-hologram-stage
+#aethraHologram
+.hologram-character-image {
+    position: absolute !important;
+
+    left: 0 !important;
+    bottom: 0 !important;
+    top: auto !important;
+
+    width: 100% !important;
+    height: 100% !important;
+
+    max-width: 100% !important;
+    max-height: 100% !important;
+
+    object-fit: contain !important;
+    object-position: center bottom !important;
+
+    transform-origin: center bottom !important;
+
+    pointer-events: none;
+
+    will-change: transform, filter, opacity;
+
+    backface-visibility: hidden;
+}
+
+/* ==================================================
+   CHARACTER ANIMATIONS
+================================================== */
+
+/* IDLE — gentle breathing and floating */
+
+#aethraHologram .hologram-character-image.aethra-anim-idle {
+    animation: aethraHologramIdle 4s ease-in-out infinite;
+
+    filter:
+        drop-shadow(0 0 14px rgba(166, 107, 255, 0.65))
+        drop-shadow(0 0 24px rgba(147, 51, 234, 0.2));
+}
+
+@keyframes aethraHologramIdle {
+    0%, 100% {
+        transform: translateY(0) scale(1);
+    }
+
+    50% {
+        transform: translateY(-7px) scale(1.008);
+    }
+}
+
+/* SPEAKING — subtle responsive movement */
+
+#aethraHologram .hologram-character-image.aethra-anim-speaking {
+    animation: aethraHologramSpeaking 0.85s ease-in-out infinite;
+
+    filter:
+        drop-shadow(0 0 18px rgba(190, 125, 255, 0.85))
+        drop-shadow(0 0 34px rgba(147, 51, 234, 0.45));
+}
+
+@keyframes aethraHologramSpeaking {
+    0%, 100% {
+        transform: translateY(0) scale(1);
+    }
+
+    50% {
+        transform: translateY(-3px) scale(1.012);
+    }
+}
+
+/* LISTENING — soft cyan and purple pulse */
+
+#aethraHologram .hologram-character-image.aethra-anim-listening {
+    animation: aethraHologramListening 1.4s ease-in-out infinite;
+
+    filter:
+        drop-shadow(0 0 18px rgba(104, 206, 255, 0.85))
+        drop-shadow(0 0 30px rgba(147, 51, 234, 0.45));
+}
+
+@keyframes aethraHologramListening {
+    0%, 100% {
+        transform: scale(1);
+        filter:
+            drop-shadow(0 0 12px rgba(104, 206, 255, 0.45));
+    }
+
+    50% {
+        transform: scale(1.015);
+        filter:
+            drop-shadow(0 0 23px rgba(104, 206, 255, 0.95))
+            drop-shadow(0 0 32px rgba(147, 51, 234, 0.5));
+    }
+}
+
+/* SWITCHING — smooth fade and transition */
+
+#aethraHologram .hologram-character-image.aethra-anim-switching {
+    animation: aethraHologramSwitch 0.55s ease-in-out;
+
+    filter:
+        drop-shadow(0 0 22px rgba(196, 165, 255, 0.95));
+}
+
+@keyframes aethraHologramSwitch {
+    0% {
+        opacity: 0.98;
+        transform: scale(1);
+    }
+
+    50% {
+        opacity: 0.45;
+        transform: scale(0.97);
+    }
+
+    100% {
+        opacity: 0.98;
+        transform: scale(1);
+    }
+}
+
+/* HOLOGRAM VISIBILITY */
+
+#aethraHologram.aethra-character-hidden
+.hologram-character-image {
+    display: none !important;
+}
+
+/* FALLBACK ENERGY ORB */
+
+#aethraHologram .aethra-fallback-orb {
+    position: absolute;
+    z-index: 3;
+
+    left: 50%;
+    top: 48%;
+
+    width: min(42%, 190px);
+    aspect-ratio: 1;
+
+    transform: translate(-50%, -50%);
+
+    display: none;
+    place-items: center;
+
+    border-radius: 50%;
+    pointer-events: none;
+
+    filter: drop-shadow(0 0 20px rgba(166,107,255,.65));
+}
+
+#aethraHologram.aethra-character-hidden
+.aethra-fallback-orb {
+    display: grid;
+}
+
+#aethraHologram .aethra-fallback-orb-core {
+    position: absolute;
+
+    width: 58%;
+    height: 58%;
+
+    border-radius: 50%;
+
+    background: radial-gradient(
+        circle at 38% 32%,
+        #f2e6ff 0%,
+        #c69aff 12%,
+        #8a45df 38%,
+        #35135f 68%,
+        rgba(20,8,40,.1) 76%,
+        transparent 78%
+    );
+
+    box-shadow:
+        0 0 20px #b77cff,
+        0 0 48px rgba(147,51,234,.75),
+        inset -10px -12px 22px rgba(15,4,35,.7);
+
+    animation: aethraOrbPulse 3s ease-in-out infinite;
+}
+
+#aethraHologram .aethra-fallback-orb-ring {
+    position: absolute;
+
+    width: 92%;
+    height: 34%;
+
+    border: 1px solid rgba(205,169,255,.85);
+    border-radius: 50%;
+
+    transform: rotate(-28deg);
+
+    box-shadow: 0 0 12px rgba(177,119,255,.6);
+
+    animation: aethraOrbRotate 7s linear infinite;
+}
+
+#aethraHologram .aethra-fallback-orb-ring.ring-two {
+    width: 78%;
+    height: 28%;
+
+    transform: rotate(55deg);
+
+    border-color: rgba(128,220,255,.7);
+
+    animation-direction: reverse;
+    animation-duration: 9s;
+}
+
+@keyframes aethraOrbPulse {
+    0%, 100% {
+        transform: scale(.92);
+        filter: brightness(.9);
+    }
+
+    50% {
+        transform: scale(1.07);
+        filter: brightness(1.25);
+    }
+}
+
+@keyframes aethraOrbRotate {
+    from { rotate: 0deg; }
+    to { rotate: 360deg; }
+}
+
+/* LOADING AND STATUS */
+
+.aethra-hologram-stage
+#aethraHologram
+.hologram-status,
+.aethra-hologram-stage
+#aethraHologram
+.hologram-loading {
+    position: absolute;
+    z-index: 5;
+
+    left: 50%;
+    bottom: 12px;
+
+    max-width: 90%;
+
+    transform: translateX(-50%);
+
+    color: var(--aethra-panel-muted);
+    font-size: 11px;
+    text-align: center;
+}
+
+.aethra-hologram-stage
+#aethraHologram
+.hologram-platform-glow {
+    pointer-events: none;
+    z-index: 2;
+}
+
+/* CHAT PANEL */
+
+.dashboard.aethra-main-layout > .chat-panel {
+    display: flex;
+    flex-direction: column;
+
+    width: 100%;
+    height: 700px;
+
+    min-width: 0;
+    min-height: 0;
+    max-height: 700px;
+
+    align-self: stretch;
+    overflow: hidden;
+}
+
+.dashboard.aethra-main-layout
+.chat-panel
+.chat-box {
+    flex: 1 1 auto;
+
+    min-height: 0;
+    max-height: none;
+
+    overflow-x: hidden;
+    overflow-y: auto;
+}
+
+/* TABLET */
+
+@media (max-width: 900px) {
+    .dashboard.aethra-main-layout {
+        grid-template-columns:
+            minmax(220px, 0.8fr)
+            minmax(0, 1.2fr);
+
+        gap: 14px;
+
+        height: 650px;
+        min-height: 650px;
+    }
+
+    .aethra-left-column {
+        height: 650px;
+        max-height: 650px;
+    }
+
+    .dashboard.aethra-main-layout > .chat-panel {
+        height: 650px;
+        max-height: 650px;
+    }
+}
+
+/* MOBILE */
+
+@media (max-width: 650px) {
+    .dashboard.aethra-main-layout {
+        grid-template-columns: minmax(0, 1fr);
+
+        height: auto;
+        min-height: 0;
+
+        gap: 16px;
+        margin-top: 16px;
+    }
+
+    .aethra-left-column {
+        height: 520px;
+        max-height: 520px;
+    }
+
+    .dashboard.aethra-main-layout > .chat-panel {
+        height: 620px;
+        max-height: 620px;
+    }
+}
+
+/* SMALL MOBILE */
+
+@media (max-width: 400px) {
+    .aethra-left-column {
+        height: 470px;
+        max-height: 470px;
+    }
+
+    .aethra-hologram-panel {
+        padding: 12px;
+    }
+
+    .aethra-hologram-heading {
+        font-size: 10px;
+        letter-spacing: 1.2px;
+    }
+
+    .dashboard.aethra-main-layout > .chat-panel {
+        height: 580px;
+        max-height: 580px;
+    }
+}
+
+/* ACCESSIBILITY */
+
+@media (prefers-reduced-motion: reduce) {
+    #aethraHologram .hologram-character-image,
+    #aethraHologram .aethra-fallback-orb-core,
+    #aethraHologram .aethra-fallback-orb-ring {
+        animation: none !important;
+    }
+}
+
+
+
