@@ -1,0 +1,918 @@
+(() => {
+  "use strict";
+
+  const root = document.getElementById("gamesCenter");
+  if (!root) return console.error("Games Dimension: #gamesCenter not found.");
+
+  const $ = id => root.querySelector("#" + id);
+  const library = $("gLibrary");
+  const stage = $("gStage");
+  const board = $("gBoard");
+
+  if (!library || !stage || !board) {
+    return console.error("Games Dimension elements are missing.");
+  }
+
+  const STORE = "aethra_games_batch3";
+  let wins = {};
+
+  try {
+    wins = JSON.parse(localStorage.getItem(STORE)) || {};
+  } catch {}
+
+  let game = null;
+  let position = null;
+  let selected = null;
+  let legal = [];
+  let locked = false;
+
+  const WHITE = "w";
+  const BLACK = "b";
+
+  const pieces = {
+    K: "♔", Q: "♕", R: "♖", B: "♗", N: "♘", P: "♙",
+    k: "♚", q: "♛", r: "♜", b: "♝", n: "♞", p: "♟"
+  };
+
+  const value = {
+    p: 1, n: 3, b: 3, r: 5, q: 9, k: 100
+  };
+
+  const say = text => {
+    if (typeof window.speakText === "function") {
+      window.speakText(text);
+    }
+  };
+
+  const award = id => {
+    wins[id] = (wins[id] || 0) + 1;
+    try {
+      localStorage.setItem(STORE, JSON.stringify(wins));
+    } catch {}
+  };
+
+  const status = (text, voice = false) => {
+    $("gStatus").textContent = text;
+    if (voice) say(text);
+  };
+
+  const button = (text, fn, cls = "") => {
+    const b = document.createElement("button");
+    b.textContent = text;
+    b.className = cls;
+    b.addEventListener("click", fn);
+    return b;
+  };
+
+  const games = [
+    ["checkers", "Checkers", "🔴", "Capture your opponent's pieces"],
+    ["chess", "Chess", "♟️", "A classic strategy challenge"]
+  ];
+
+
+  /* GAME CARDS */
+
+  function addCards() {
+    games.forEach(([id, name, emoji, desc]) => {
+      if (library.querySelector(`[data-batch3="${id}"]`)) return;
+
+      const card = document.createElement("article");
+      card.className = "game-card";
+      card.dataset.batch3 = id;
+
+      const icon = document.createElement("div");
+      icon.className = "game-icon";
+      icon.textContent = emoji;
+
+      const title = document.createElement("h3");
+      title.textContent = name;
+
+      const text = document.createElement("p");
+      text.textContent = desc;
+
+      const score = document.createElement("p");
+      score.textContent = "Wins: " + (wins[id] || 0);
+
+      card.append(
+        icon,
+        title,
+        text,
+        score,
+        button("Enter Game →", () => start(id))
+      );
+
+      library.append(card);
+    });
+  }
+
+  /* START / RESTART */
+
+  function start(id) {
+    game = id;
+    selected = null;
+    legal = [];
+    locked = false;
+    position = null;
+
+    library.hidden = true;
+    stage.hidden = false;
+    board.replaceChildren();
+
+    $("gTitle").textContent =
+      id === "checkers" ? "🔴 Checkers" : "♟️ Chess";
+
+    stage.querySelector("#gDifficulty")?.parentElement.remove();
+    stage.querySelector("#a3Difficulty")?.parentElement.remove();
+
+    const wrap = document.createElement("div");
+    wrap.className = "game-controls";
+
+    const label = document.createElement("label");
+    label.textContent = "Difficulty: ";
+
+    const select = document.createElement("select");
+    select.id = "a3Difficulty";
+
+    select.style.cssText =
+      "padding:9px;border-radius:9px;background:#fff;color:#263c56;border:1px solid #c4d1e1";
+
+    ["Easy", "Normal", "Hard"].forEach(v => {
+      const option = document.createElement("option");
+      option.value = v;
+      option.textContent = v;
+      select.append(option);
+    });
+
+    select.value = "Normal";
+
+    select.addEventListener("change", () => start(id));
+
+    wrap.append(label, select);
+    stage.insertBefore(wrap, board);
+
+    if (id === "checkers") {
+      initCheckers();
+    } else {
+      initChess();
+    }
+
+    say($("gInstructions").textContent);
+  }
+
+  $("gBack").addEventListener("click", () => {
+    game = null;
+    setTimeout(addCards, 0);
+  });
+
+  $("gRestart").addEventListener("click", () => {
+    if (game) start(game);
+  });
+
+  $("gRepeat").addEventListener("click", () => {
+    say($("gInstructions").textContent);
+  });
+
+  /* =========================
+     GAME 17: CHECKERS
+  ========================= */
+
+  function initCheckers() {
+    $("gInstructions").textContent =
+      "You play red from the bottom; AETHRA plays dark from the top. Move diagonally on dark squares. Jump an opponent to capture; captures are compulsory. Reach the far edge to become a king.";
+
+    position = Array.from({ length: 8 }, () => Array(8).fill("."));
+
+    for (let r = 0; r < 3; r++) {
+      for (let c = 0; c < 8; c++) {
+        if ((r + c) % 2 === 1) position[r][c] = "b";
+      }
+    }
+
+    for (let r = 5; r < 8; r++) {
+      for (let c = 0; c < 8; c++) {
+        if ((r + c) % 2 === 1) position[r][c] = "r";
+      }
+    }
+
+    drawCheckers();
+    status("Your turn. Select a red piece.");
+  }
+
+  const owner = p =>
+    p === "." ? null : (p.toLowerCase() === "r" ? "r" : "b");
+
+  function checkerMoves(b, r, c, capturesOnly = false) {
+    const p = b[r][c];
+    const side = owner(p);
+
+    if (!side) return [];
+
+    const dirs =
+      p === p.toUpperCase() && p !== "."
+        ? [-1, 1]
+        : (side === "r" ? [-1] : [1]);
+
+    const out = [];
+
+    for (const dr of dirs) {
+      for (const dc of [-1, 1]) {
+        const nr = r + dr;
+        const nc = c + dc;
+
+        if (nr < 0 || nr > 7 || nc < 0 || nc > 7) continue;
+
+        if (b[nr][nc] === "." && !capturesOnly) {
+          out.push({
+            from: [r, c],
+            to: [nr, nc]
+          });
+        } else if (
+          owner(b[nr][nc]) &&
+          owner(b[nr][nc]) !== side
+        ) {
+          const jr = nr + dr;
+          const jc = nc + dc;
+
+          if (
+            jr >= 0 && jr < 8 &&
+            jc >= 0 && jc < 8 &&
+            b[jr][jc] === "."
+          ) {
+            out.push({
+              from: [r, c],
+              to: [jr, jc],
+              cap: [nr, nc]
+            });
+          }
+        }
+      }
+    }
+
+    return out;
+  }
+
+  function allCheckerMoves(side) {
+    let normal = [];
+    let caps = [];
+
+    for (let r = 0; r < 8; r++) {
+      for (let c = 0; c < 8; c++) {
+        if (owner(position[r][c]) === side) {
+          const moves = checkerMoves(position, r, c);
+
+          normal.push(...moves.filter(x => !x.cap));
+          caps.push(...moves.filter(x => x.cap));
+        }
+      }
+    }
+
+    return caps.length ? caps : normal;
+  }
+
+  function drawCheckers() {
+    board.replaceChildren();
+
+    const grid = document.createElement("div");
+    grid.className = "a3-board";
+
+    for (let r = 0; r < 8; r++) {
+      for (let c = 0; c < 8; c++) {
+        const p = position[r][c];
+
+        const el = button(
+          "",
+          () => checkersClick(r, c),
+          "a3-square " + ((r + c) % 2 ? "a3-dark" : "a3-light")
+        );
+
+        if (selected && selected[0] === r && selected[1] === c) {
+          el.classList.add("a3-selected");
+        }
+
+        if (legal.some(m => m.to[0] === r && m.to[1] === c)) {
+          el.classList.add("a3-target");
+        }
+
+        if (p !== ".") {
+          const piece = document.createElement("span");
+
+          piece.className =
+            "a3-checker " + (owner(p) === "r" ? "a3-red" : "a3-black");
+
+          if (p === p.toUpperCase()) {
+            piece.textContent = "♛";
+          }
+
+          el.append(piece);
+        }
+
+        grid.append(el);
+      }
+    }
+
+    board.append(grid);
+
+    const help = document.createElement("p");
+    help.className = "a3-help";
+    help.textContent =
+      "Red = You • Dark = AETHRA • Crowned pieces can move both directions.";
+
+    board.append(help);
+  }
+
+  function checkersClick(r, c) {
+    if (locked) return;
+
+    const p = position[r][c];
+
+    if (selected) {
+      const move = legal.find(
+        m => m.to[0] === r && m.to[1] === c
+      );
+
+      if (move) {
+        applyChecker(move);
+        return;
+      }
+    }
+
+    if (owner(p) === "r") {
+      const all = allCheckerMoves("r");
+
+      selected = [r, c];
+
+      legal = all.filter(
+        m => m.from[0] === r && m.from[1] === c
+      );
+
+      drawCheckers();
+
+      status(
+        legal.some(m => m.cap)
+          ? "Capture is compulsory. Choose a highlighted landing square."
+          : "Choose a highlighted diagonal square."
+      );
+    }
+  }
+
+  function applyChecker(m) {
+    const [r, c] = m.from;
+    const [nr, nc] = m.to;
+
+    let p = position[r][c];
+
+    position[r][c] = ".";
+    position[nr][nc] = p;
+
+    if (m.cap) {
+      position[m.cap[0]][m.cap[1]] = ".";
+    }
+
+    if (
+      (p === "r" && nr === 0) ||
+      (p === "b" && nr === 7)
+    ) {
+      position[nr][nc] = p.toUpperCase();
+    }
+
+    selected = null;
+    legal = [];
+
+    if (m.cap) {
+      const more = checkerMoves(position, nr, nc, true);
+
+      if (more.length) {
+        selected = [nr, nc];
+        legal = more;
+
+        drawCheckers();
+        status("Continue your capture with the same piece.");
+        return;
+      }
+    }
+
+    if (checkerEnd("r")) return;
+
+    locked = true;
+    drawCheckers();
+
+    status("AETHRA is choosing a move…");
+    setTimeout(checkerAI, 450);
+  }
+
+  function checkerEnd() {
+    const reds = position.flat().filter(p => owner(p) === "r").length;
+    const blacks = position.flat().filter(p => owner(p) === "b").length;
+
+    if (!reds || !allCheckerMoves("r").length) {
+      status("AETHRA wins this game. Try another round!", true);
+      return true;
+    }
+
+    if (!blacks || !allCheckerMoves("b").length) {
+      award("checkers");
+      status("You win at Checkers! Excellent play!", true);
+      return true;
+    }
+
+    return false;
+  }
+
+  function checkerAI() {
+    if (game !== "checkers") return;
+
+    const moves = allCheckerMoves("b");
+
+    if (!moves.length) {
+      award("checkers");
+      locked = false;
+      status("AETHRA has no legal moves. You win!", true);
+      return;
+    }
+
+    const caps = moves.filter(m => m.cap);
+    const pool = caps.length ? caps : moves;
+
+    const m = pool[Math.floor(Math.random() * pool.length)];
+
+    const [r, c] = m.from;
+    const [nr, nc] = m.to;
+
+    let p = position[r][c];
+
+    position[r][c] = ".";
+    position[nr][nc] = p;
+
+    if (m.cap) {
+      position[m.cap[0]][m.cap[1]] = ".";
+    }
+
+    if (p === "b" && nr === 7) {
+      position[nr][nc] = "B";
+    }
+
+    locked = false;
+    drawCheckers();
+
+    if (checkerEnd("b")) return;
+
+    status("Your turn. Select a red piece.");
+  }
+
+  /* =========================
+     GAME 18: CHESS
+  ========================= */
+
+  function initChess() {
+    $("gInstructions").textContent =
+      "You play the light pieces. Select one of your pieces, then a highlighted destination. AETHRA plays dark. The game checks legal moves, check and checkmate. Pawn promotion becomes a queen. Castling and en-passant are not included yet.";
+
+    const back = "rnbqkbnr";
+
+    position = Array.from(
+      { length: 8 },
+      () => Array(8).fill(".")
+    );
+
+    for (let c = 0; c < 8; c++) {
+      position[0][c] = back[c];
+      position[1][c] = "p";
+      position[6][c] = "P";
+      position[7][c] = back[c].toUpperCase();
+    }
+
+    drawChess();
+    status("Your move. Select a white piece.");
+  }
+
+  const sideOf = p =>
+    p === "." ? null : (p === p.toUpperCase() ? WHITE : BLACK);
+
+  const inside = (r, c) =>
+    r >= 0 && r < 8 && c >= 0 && c < 8;
+
+  function pseudo(b, r, c) {
+    const p = b[r][c];
+    const side = sideOf(p);
+    const type = p.toLowerCase();
+    const out = [];
+
+    if (!side) return out;
+
+    const add = (nr, nc) => {
+      if (!inside(nr, nc)) return false;
+
+      const target = b[nr][nc];
+
+      if (sideOf(target) === side) return false;
+
+      out.push({
+        from: [r, c],
+        to: [nr, nc]
+      });
+
+      return target === ".";
+    };
+
+    if (type === "p") {
+      const d = side === WHITE ? -1 : 1;
+      const start = side === WHITE ? 6 : 1;
+
+      if (inside(r + d, c) && b[r + d][c] === ".") {
+        out.push({
+          from: [r, c],
+          to: [r + d, c]
+        });
+
+        if (r === start && b[r + 2 * d][c] === ".") {
+          out.push({
+            from: [r, c],
+            to: [r + 2 * d, c]
+          });
+        }
+      }
+
+      for (const dc of [-1, 1]) {
+        if (
+          inside(r + d, c + dc) &&
+          sideOf(b[r + d][c + dc]) &&
+          sideOf(b[r + d][c + dc]) !== side
+        ) {
+          out.push({
+            from: [r, c],
+            to: [r + d, c + dc]
+          });
+        }
+      }
+    }
+
+    else if (type === "n") {
+      for (const [dr, dc] of [
+        [-2, -1], [-2, 1],
+        [-1, -2], [-1, 2],
+        [1, -2], [1, 2],
+        [2, -1], [2, 1]
+      ]) {
+        add(r + dr, c + dc);
+      }
+    }
+
+    else if (type === "k") {
+      for (let dr = -1; dr <= 1; dr++) {
+        for (let dc = -1; dc <= 1; dc++) {
+          if (dr || dc) add(r + dr, c + dc);
+        }
+      }
+    }
+
+    else {
+      const dirs = [];
+
+      if (type === "b" || type === "q") {
+        dirs.push(
+          [-1, -1], [-1, 1],
+          [1, -1], [1, 1]
+        );
+      }
+
+      if (type === "r" || type === "q") {
+        dirs.push(
+          [-1, 0], [1, 0],
+          [0, -1], [0, 1]
+        );
+      }
+
+      for (const [dr, dc] of dirs) {
+        let nr = r + dr;
+        let nc = c + dc;
+
+        while (inside(nr, nc)) {
+          const target = b[nr][nc];
+
+          if (sideOf(target) === side) break;
+
+          out.push({
+            from: [r, c],
+            to: [nr, nc]
+          });
+
+          if (target !== ".") break;
+
+          nr += dr;
+          nc += dc;
+        }
+      }
+    }
+
+    return out;
+  }
+
+  function attacked(b, tr, tc, by) {
+    for (let r = 0; r < 8; r++) {
+      for (let c = 0; c < 8; c++) {
+        const p = b[r][c];
+
+        if (sideOf(p) !== by) continue;
+
+        const t = p.toLowerCase();
+        const dr = tr - r;
+        const dc = tc - c;
+
+        if (
+          t === "p" &&
+          dr === (by === WHITE ? -1 : 1) &&
+          Math.abs(dc) === 1
+        ) return true;
+
+        if (
+          t === "n" &&
+          (
+            (Math.abs(dr) === 2 && Math.abs(dc) === 1) ||
+            (Math.abs(dr) === 1 && Math.abs(dc) === 2)
+          )
+        ) return true;
+
+        if (
+          t === "k" &&
+          Math.max(Math.abs(dr), Math.abs(dc)) === 1
+        ) return true;
+
+        const diagonal =
+          Math.abs(dr) === Math.abs(dc) && dr !== 0;
+
+        const straight =
+          (dr === 0 || dc === 0) && !(dr === 0 && dc === 0);
+
+        if (
+          (t === "b" || t === "q") && diagonal ||
+          (t === "r" || t === "q") && straight
+        ) {
+          const sr = Math.sign(dr);
+          const sc = Math.sign(dc);
+
+          let rr = r + sr;
+          let cc = c + sc;
+          let clear = true;
+
+          while (rr !== tr || cc !== tc) {
+            if (b[rr][cc] !== ".") {
+              clear = false;
+              break;
+            }
+
+            rr += sr;
+            cc += sc;
+          }
+
+          if (clear) return true;
+        }
+      }
+    }
+
+    return false;
+  }
+
+  function kingPos(b, side) {
+    const k = side === WHITE ? "K" : "k";
+
+    for (let r = 0; r < 8; r++) {
+      for (let c = 0; c < 8; c++) {
+        if (b[r][c] === k) return [r, c];
+      }
+    }
+
+    return null;
+  }
+
+  function inCheck(b, side) {
+    const k = kingPos(b, side);
+
+    return !k || attacked(
+      b,
+      k[0],
+      k[1],
+      side === WHITE ? BLACK : WHITE
+    );
+  }
+
+  function applyChess(b, m) {
+    const copy = b.map(row => row.slice());
+
+    let p = copy[m.from[0]][m.from[1]];
+
+    copy[m.from[0]][m.from[1]] = ".";
+
+    if (p === "P" && m.to[0] === 0) p = "Q";
+    if (p === "p" && m.to[0] === 7) p = "q";
+
+    copy[m.to[0]][m.to[1]] = p;
+
+    return copy;
+  }
+
+  function legalChess(b, r, c) {
+    const side = sideOf(b[r][c]);
+
+    return pseudo(b, r, c).filter(
+      m => !inCheck(applyChess(b, m), side)
+    );
+  }
+
+  function allChess(b, side) {
+    let out = [];
+
+    for (let r = 0; r < 8; r++) {
+      for (let c = 0; c < 8; c++) {
+        if (sideOf(b[r][c]) === side) {
+          out.push(...legalChess(b, r, c));
+        }
+      }
+    }
+
+    return out;
+  }
+
+ 
+function drawChess() {
+    board.replaceChildren();
+
+    const grid = document.createElement("div");
+    grid.className = "a3-board";
+
+    for (let r = 0; r < 8; r++) {
+        for (let c = 0; c < 8; c++) {
+            const p = position[r][c];
+
+            const el = button(
+                "",
+                () => chessClick(r, c),
+                "a3-square " +
+                ((r + c) % 2 ? "a3-dark" : "a3-light")
+            );
+
+            if (selected && selected[0] === r && selected[1] === c) {
+                el.classList.add("a3-selected");
+            }
+
+            if (legal.some(m => m.to[0] === r && m.to[1] === c)) {
+                el.classList.add("a3-target");
+            }
+
+            if (p !== ".") {
+                const piece = document.createElement("span");
+
+                piece.textContent = pieces[p];
+
+                piece.className =
+                    sideOf(p) === WHITE
+                        ? "a3-white-piece"
+                        : "a3-black-piece";
+
+                el.append(piece);
+            }
+
+            grid.append(el);
+        }
+    }
+
+    board.append(grid);
+
+    const help = document.createElement("p");
+    help.className = "a3-help";
+    help.textContent =
+        "White = You • Black = AETHRA • Checkmate ends the game.";
+
+    board.append(help);
+}
+
+  function chessClick(r, c) {
+    if (locked) return;
+
+    const p = position[r][c];
+
+    if (selected) {
+      const m = legal.find(
+        x => x.to[0] === r && x.to[1] === c
+      );
+
+      if (m) {
+        playChess(m);
+        return;
+      }
+    }
+
+    if (sideOf(p) === WHITE) {
+      selected = [r, c];
+      legal = legalChess(position, r, c);
+
+      drawChess();
+
+      status(
+        legal.length
+          ? "Choose a highlighted square."
+          : "That piece has no legal moves."
+      );
+    }
+  }
+
+  function chessEnd(sideToMove) {
+    const moves = allChess(position, sideToMove);
+
+    if (moves.length) return false;
+
+    locked = true;
+    selected = null;
+    legal = [];
+
+    drawChess();
+
+    if (inCheck(position, sideToMove)) {
+      if (sideToMove === BLACK) {
+        award("chess");
+        status("Checkmate! You defeated AETHRA. Excellent game!", true);
+      } else {
+        status("Checkmate. AETHRA wins this game. Try again!", true);
+      }
+    } else {
+      status("Stalemate. The game is a draw.", true);
+    }
+
+    return true;
+  }
+
+  function chessClickUnused() {}
+
+  function playChess(m) {
+    position = applyChess(position, m);
+
+    selected = null;
+    legal = [];
+
+    drawChess();
+
+    if (chessEnd(BLACK)) return;
+
+    locked = true;
+
+    status(
+      inCheck(position, BLACK)
+        ? "AETHRA is in check. Her turn…"
+        : "AETHRA is thinking…"
+    );
+
+    setTimeout(chessAI, 450);
+  }
+
+  function chessAI() {
+    if (game !== "chess") return;
+
+    const moves = allChess(position, BLACK);
+
+    if (!moves.length) {
+      chessEnd(BLACK);
+      return;
+    }
+
+    let best = -Infinity;
+    let choices = [];
+
+    for (const m of moves) {
+      const target = position[m.to[0]][m.to[1]];
+      const next = applyChess(position, m);
+
+      const score =
+        (target === "." ? 0 : value[target.toLowerCase()] * 10) +
+        (inCheck(next, WHITE) ? 4 : 0) +
+        Math.random() * 2;
+
+      if (score > best) {
+        best = score;
+        choices = [m];
+      } else if (score === best) {
+        choices.push(m);
+      }
+    }
+
+    position = applyChess(
+      position,
+      choices[Math.floor(Math.random() * choices.length)]
+    );
+
+    locked = false;
+    drawChess();
+
+    if (chessEnd(WHITE)) return;
+
+    status(
+      inCheck(position, WHITE)
+        ? "Check! Your king is under attack."
+        : "Your move. Select a white piece.",
+      inCheck(position, WHITE)
+    );
+  }
+
+  addCards();
+
+  console.info("AETHRA Games Batch 3 loaded: Checkers and Chess added.");
+
+})();

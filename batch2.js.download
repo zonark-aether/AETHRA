@@ -1,0 +1,800 @@
+
+(() => {
+  "use strict";
+
+  const root = document.getElementById("gamesCenter");
+  if (!root) return console.error("Games Center not found.");
+
+  const $ = id => root.querySelector("#" + id);
+  const library = $("gLibrary");
+  const stage = $("gStage");
+  const board = $("gBoard");
+  if (!library || !stage || !board) return;
+
+  const KEY = "aethra_games_batch2";
+  let records = {};
+  try { records = JSON.parse(localStorage.getItem(KEY)) || {}; } catch {}
+
+  let current = null;
+  let level = "Normal";
+  let state = {};
+  let timer = null;
+  let voiceOn = true;
+
+  const games = [
+    ["sudoku", "Sudoku", "🔢", "Fill every row, column and box"],
+    ["mines", "Minesweeper", "💣", "Find safe squares"],
+    ["maze", "Maze Challenge", "🌀", "Find your way out"],
+    ["connect", "Connect Four", "🔴", "Connect four in a row"],
+    ["wordguess", "Word Guess", "🔤", "Discover the hidden word"],
+    ["wordsearch", "Word Search", "🔎", "Find hidden words"],
+    ["brick", "Brick Breaker", "🧱", "Break all the bricks"],
+    ["mole", "Whack-a-Mole", "🐹", "Test your reaction"]
+  ];
+
+  function save() {
+    try { localStorage.setItem(KEY, JSON.stringify(records)); } catch {}
+  }
+
+  function speak(message) {
+    if (voiceOn && typeof window.speakText === "function") {
+      window.speakText(message);
+    }
+  }
+
+  function stopTimer() {
+    if (timer) clearInterval(timer);
+    timer = null;
+  }
+
+  function status(message, say = false) {
+    $("gStatus").textContent = message;
+    if (say) speak(message);
+  }
+
+  function button(text, callback, cls = "") {
+    const el = document.createElement("button");
+    el.textContent = text;
+    el.className = cls;
+    el.addEventListener("click", callback);
+    return el;
+  }
+
+  function award(id) {
+    records[id] = (records[id] || 0) + 1;
+    save();
+  }
+
+  function difficultySelector() {
+    const wrap = document.createElement("div");
+    wrap.className = "game-controls";
+
+    const label = document.createElement("label");
+    label.textContent = "Difficulty: ";
+
+    const select = document.createElement("select");
+    select.id = "gDifficulty";
+    select.style.cssText =
+      "padding:10px;border-radius:9px;background:#354b65;color:white;border:1px solid #b8d8ef";
+
+    ["Easy", "Normal", "Hard"].forEach(value => {
+      const option = document.createElement("option");
+      option.value = value;
+      option.textContent = value;
+      option.selected = value === level;
+      select.append(option);
+    });
+
+    select.addEventListener("change", () => {
+      level = select.value;
+      start(current);
+    });
+
+    wrap.append(label, select);
+    return wrap;
+  }
+
+  function showGame(id) {
+    stopTimer();
+    current = id;
+    state = {};
+    library.hidden = true;
+    stage.hidden = false;
+    board.replaceChildren();
+
+    const item = games.find(g => g[0] === id);
+    $("gTitle").textContent = item[2] + " " + item[1];
+
+    stage.querySelector("#gDifficulty")?.parentElement.remove();
+    stage.insertBefore(difficultySelector(), board);
+
+    const starts = {
+      sudoku, mines, maze, connect, wordguess,
+      wordsearch, brick, mole
+    };
+    starts[id]();
+    speak($("gInstructions").textContent);
+  }
+
+  function start(id) {
+    showGame(id);
+  }
+
+  function renderCards() {
+    games.forEach(([id, name, emoji, description]) => {
+      if (library.querySelector(`[data-extra-game="${id}"]`)) return;
+
+      const card = document.createElement("article");
+      card.className = "game-card";
+      card.dataset.extraGame = id;
+
+      const icon = document.createElement("div");
+      icon.className = "game-icon";
+      icon.textContent = emoji;
+
+      const heading = document.createElement("h3");
+      heading.textContent = name;
+
+      const desc = document.createElement("p");
+      desc.textContent = description;
+
+      const wins = document.createElement("p");
+      wins.textContent = "Wins: " + (records[id] || 0);
+
+      card.append(icon, heading, desc, wins,
+        button("Enter Game →", () => start(id)));
+      library.append(card);
+    });
+  }
+
+  // Ensure additional games return to the full library.
+  $("gBack").addEventListener("click", () => {
+    stopTimer();
+    setTimeout(renderCards, 0);
+  });
+
+  $("gRestart").addEventListener("click", () => {
+    if (current) start(current);
+  });
+
+  // DIFFICULTY HELPERS
+  const size = () => level === "Easy" ? 4 : level === "Hard" ? 9 : 6;
+
+  // 9. SUDOKU
+  function sudoku() {
+    $("gInstructions").textContent =
+      "Fill each row and column with numbers 1 to 4 in Easy mode, 1 to 6 in Normal, and 1 to 9 in Hard. No number may repeat in a row or column.";
+
+    const n = size() === 4 ? 4 : size() === 6 ? 6 : 9;
+    const base = Array.from({ length: n }, (_, r) =>
+      Array.from({ length: n }, (_, c) => ((r * 3 + Math.floor(r / 3) + c) % n) + 1)
+    );
+
+    const solution = base.map(row => [...row]);
+    const puzzle = base.map(row => [...row]);
+    const blanks = level === "Easy" ? 5 : level === "Normal" ? 13 : 30;
+
+    for (let i = 0; i < blanks; i++) {
+      const r = Math.floor(Math.random() * n);
+      const c = Math.floor(Math.random() * n);
+      puzzle[r][c] = 0;
+    }
+
+    state = { solution, puzzle, n };
+    drawSudoku();
+  }
+
+  function drawSudoku() {
+    const { puzzle, n } = state;
+    board.replaceChildren();
+
+    const grid = document.createElement("div");
+    grid.style.cssText =
+      `display:grid;grid-template-columns:repeat(${n},minmax(0,1fr));gap:4px;max-width:440px;margin:15px auto`;
+
+    puzzle.forEach((row, r) => row.forEach((value, c) => {
+      const input = document.createElement("input");
+      input.type = "number";
+      input.min = 1;
+      input.max = n;
+      input.value = value || "";
+      input.disabled = value !== 0;
+      input.style.cssText =
+        "width:100%;min-width:0;aspect-ratio:1;text-align:center;font-size:20px;background:#354b65;color:white;border:1px solid #9bc9ed;border-radius:6px";
+
+      input.addEventListener("change", () => {
+        const number = Number(input.value);
+        if (number < 1 || number > n) {
+          input.value = "";
+          return;
+        }
+        puzzle[r][c] = number;
+        if (puzzle.every((line, ri) =>
+          line.every((v, ci) => v === state.solution[ri][ci]))) {
+          award("sudoku");
+          status("Puzzle solved! Excellent work!", true);
+        }
+      });
+
+      grid.append(input);
+    }));
+
+    board.append(grid);
+    board.append(button("Check puzzle", () => {
+      const correct = puzzle.every((row, r) =>
+        row.every((v, c) => v === state.solution[r][c]));
+      status(correct ? "Correct! You solved it!" : "Some numbers are still incorrect.", correct);
+      if (correct) award("sudoku");
+    }));
+  }
+
+  // 10. MINESWEEPER
+  function mines() {
+    $("gInstructions").textContent =
+      "Reveal safe squares. Numbers show how many mines touch that square. Avoid every mine! This version uses a small beginner-friendly board.";
+
+    const n = level === "Easy" ? 6 : level === "Normal" ? 8 : 10;
+    const mineCount = level === "Easy" ? 5 : level === "Normal" ? 10 : 18;
+    const mines = new Set();
+
+    while (mines.size < mineCount) {
+      mines.add(Math.floor(Math.random() * n * n));
+    }
+
+    state = { n, mines, revealed: new Set(), flags: new Set(), over: false };
+    drawMines();
+  }
+
+  function mineNeighbors(index) {
+    const { n } = state;
+    const r = Math.floor(index / n), c = index % n;
+    const out = [];
+
+    for (let y = -1; y <= 1; y++)
+      for (let x = -1; x <= 1; x++) {
+        const nr = r + y, nc = c + x;
+        if (nr >= 0 && nr < n && nc >= 0 && nc < n && (x || y))
+          out.push(nr * n + nc);
+      }
+
+    return out;
+  }
+
+  function drawMines() {
+    const { n, revealed, mines, over } = state;
+    board.replaceChildren();
+
+    const grid = document.createElement("div");
+    grid.style.cssText =
+      `display:grid;grid-template-columns:repeat(${n},1fr);gap:4px;max-width:430px;margin:15px auto`;
+
+    for (let i = 0; i < n * n; i++) {
+      const isOpen = revealed.has(i);
+      const el = button(isOpen
+        ? (mines.has(i) ? "💥" : (mineNeighbors(i).filter(x => mines.has(x)).length || ""))
+        : "?", () => revealMine(i));
+
+      el.style.cssText =
+        "aspect-ratio:1;min-width:0;padding:2px;font-size:clamp(12px,3vw,20px);background:" +
+        (isOpen ? "#8299b2" : "#354b65");
+
+      el.disabled = isOpen || over;
+      grid.append(el);
+    }
+
+    board.append(grid);
+  }
+
+  function revealMine(i) {
+    if (state.over || state.revealed.has(i)) return;
+
+    if (state.mines.has(i)) {
+      state.over = true;
+      state.mines.forEach(x => state.revealed.add(x));
+      drawMines();
+      status("Mine found! Game over. Try again.", true);
+      return;
+    }
+
+    state.revealed.add(i);
+    drawMines();
+
+    if (state.revealed.size === state.n * state.n - state.mines.size) {
+      state.over = true;
+      award("mines");
+      status("You cleared the minefield! Great work!", true);
+    } else {
+      status("Safe square. Keep going!");
+    }
+  }
+
+  // 11. MAZE CHALLENGE
+  function maze() {
+    $("gInstructions").textContent =
+      "Guide the blue marker from the top-left to the green exit at the bottom-right. Use arrow keys or the direction buttons.";
+
+    const n = level === "Easy" ? 7 : level === "Normal" ? 11 : 15;
+    const cells = Array.from({ length: n * n }, () => ({ walls: [1,1,1,1] }));
+    const visited = new Set([0]);
+    const stack = [0];
+
+    while (stack.length) {
+      const current = stack[stack.length - 1];
+      const r = Math.floor(current / n), c = current % n;
+      const choices = [];
+
+      [[-1,0,0,2],[0,1,1,3],[1,0,2,0],[0,-1,3,1]].forEach(([dr,dc,wall,opposite]) => {
+        const nr = r + dr, nc = c + dc, next = nr * n + nc;
+        if (nr >= 0 && nr < n && nc >= 0 && nc < n && !visited.has(next))
+          choices.push({ next, wall, opposite });
+      });
+
+      if (!choices.length) {
+        stack.pop();
+        continue;
+      }
+
+      const pick = choices[Math.floor(Math.random() * choices.length)];
+      cells[current].walls[pick.wall] = 0;
+      cells[pick.next].walls[pick.opposite] = 0;
+      visited.add(pick.next);
+      stack.push(pick.next);
+    }
+
+    state = { n, cells, position: 0, goal: n * n - 1 };
+    drawMaze();
+  }
+
+  function drawMaze() {
+    const { n, cells, position, goal } = state;
+    board.replaceChildren();
+
+    const grid = document.createElement("div");
+    grid.style.cssText =
+      `display:grid;grid-template-columns:repeat(${n},1fr);width:min(90vw,510px);margin:15px auto`;
+
+    cells.forEach((cell, i) => {
+      const el = document.createElement("div");
+      el.textContent = i === position ? "🔵" : i === goal ? "🟢" : "";
+      el.style.cssText =
+        `aspect-ratio:1;display:grid;place-items:center;font-size:clamp(9px,2vw,19px);border-top:${cell.walls[0] ? 2 : 0}px solid #9fcff5;border-right:${cell.walls[1] ? 2 : 0}px solid #9fcff5;border-bottom:${cell.walls[2] ? 2 : 0}px solid #9fcff5;border-left:${cell.walls[3] ? 2 : 0}px solid #9fcff5;background:#253a51`;
+      grid.append(el);
+    });
+
+    board.append(grid);
+    board.append(directionControls(moveMaze));
+  }
+
+  function directionControls(callback) {
+    const wrap = document.createElement("div");
+    wrap.className = "game-controls";
+    [["↑",0],["←",3],["↓",2],["→",1]].forEach(([label,dir]) =>
+      wrap.append(button(label, () => callback(dir))));
+    return wrap;
+  }
+
+  function moveMaze(dir) {
+    const { n, position, cells, goal } = state;
+    if (cells[position].walls[dir]) return;
+
+    const offsets = [-n, 1, n, -1];
+    state.position += offsets[dir];
+    drawMaze();
+
+    if (state.position === goal) {
+      award("maze");
+      status("You escaped the maze! Excellent!", true);
+    }
+  }
+
+  // 12. CONNECT FOUR
+  function connect() {
+    $("gInstructions").textContent =
+      "You are red. AETHRA is yellow. Choose a column to drop your disc. Connect four horizontally, vertically or diagonally to win.";
+
+    state = { grid: Array.from({ length: 6 }, () => Array(7).fill("")), turn: "R", over: false };
+    drawConnect();
+  }
+
+  function drawConnect() {
+    board.replaceChildren();
+    const grid = document.createElement("div");
+    grid.style.cssText =
+      "display:grid;grid-template-columns:repeat(7,1fr);gap:5px;max-width:430px;margin:15px auto;padding:10px;background:#233d5c;border-radius:14px";
+
+    for (let c = 0; c < 7; c++) {
+      grid.append(button("↓", () => dropConnect(c)));
+    }
+
+    state.grid.forEach(row => row.forEach(value => {
+      const cell = document.createElement("div");
+      cell.style.cssText =
+        "aspect-ratio:1;border-radius:50%;background:" +
+        (value === "R" ? "#e88b9e" : value === "Y" ? "#e6d77f" : "#101e31") +
+        ";border:2px solid #9ec4e6";
+      grid.append(cell);
+    }));
+
+    board.append(grid);
+    status(state.turn === "R" ? "Your turn." : "AETHRA's turn.");
+  }
+
+  function dropConnect(col) {
+    if (state.over || state.turn !== "R") return;
+
+    const row = state.grid.map((r, i) => r[col] ? -1 : i).filter(i => i >= 0).pop();
+    if (row === undefined) return;
+
+    state.grid[row][col] = "R";
+    if (connectWin("R")) return finishConnect("R");
+    state.turn = "Y";
+    drawConnect();
+
+    setTimeout(() => {
+      if (current !== "connect" || state.over) return;
+      const available = state.grid[0].map((v, i) => v ? -1 : i).filter(i => i >= 0);
+      if (!available.length) return finishConnect("");
+      const choice = available[Math.floor(Math.random() * available.length)];
+      const r = state.grid.map((line, i) => line[choice] ? -1 : i).filter(i => i >= 0).pop();
+      state.grid[r][choice] = "Y";
+      if (connectWin("Y")) return finishConnect("Y");
+      state.turn = "R";
+      drawConnect();
+    }, 400);
+  }
+
+  function connectWin(mark) {
+    const g = state.grid;
+    for (let r = 0; r < 6; r++) for (let c = 0; c < 7; c++) {
+      if (g[r][c] !== mark) continue;
+      for (const [dr, dc] of [[0,1],[1,0],[1,1],[1,-1]]) {
+        if ([1,2,3].every(k => g[r + dr*k]?.[c + dc*k] === mark)) return true;
+      }
+    }
+    return false;
+  }
+
+  function finishConnect(mark) {
+    state.over = true;
+    if (mark === "R") {
+      award("connect");
+      status("You connected four! You win!", true);
+    } else if (mark === "Y") status("AETHRA connected four. Good game!", true);
+    else status("It's a draw!", true);
+    drawConnect();
+  }
+
+  // 13. WORD GUESS
+  const wordBank = ["PLANET","SILVER","GALAXY","PURPLE","ORBIT","SHADOW","ROBOT","PUZZLE","ENERGY","AETHRA"];
+
+  function wordguess() {
+    $("gInstructions").textContent =
+      "Guess the hidden word one letter at a time. You have six incorrect guesses. Difficulty changes the word length.";
+
+    const pool = level === "Easy" ? wordBank.filter(w => w.length <= 5)
+      : level === "Hard" ? wordBank.filter(w => w.length >= 6) : wordBank;
+    const word = pool[Math.floor(Math.random() * pool.length)];
+
+    state = { word, guessed: [], errors: 0, max: 6 };
+    drawWordGuess();
+  }
+
+  function drawWordGuess() {
+    board.replaceChildren();
+
+    const display = document.createElement("h2");
+    display.style.textAlign = "center";
+    display.textContent = [...state.word].map(c => state.guessed.includes(c) ? c : "_").join(" ");
+    board.append(display);
+
+    const letters = document.createElement("div");
+    letters.className = "game-controls";
+    "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("").forEach(letter => {
+      const el = button(letter, () => guessLetter(letter));
+      el.disabled = state.guessed.includes(letter) || state.errors >= state.max;
+      letters.append(el);
+    });
+
+    board.append(letters);
+    status("Incorrect guesses: " + state.errors + "/" + state.max);
+  }
+
+  function guessLetter(letter) {
+    if (state.guessed.includes(letter) || state.errors >= state.max) return;
+    state.guessed.push(letter);
+
+    if (!state.word.includes(letter)) state.errors++;
+
+    if (state.errors >= state.max) {
+      status("The word was " + state.word + ". Try again!", true);
+      drawWordGuess();
+      return;
+    }
+
+    if ([...state.word].every(c => state.guessed.includes(c))) {
+      award("wordguess");
+      drawWordGuess();
+      status("You discovered the word! Great work!", true);
+      return;
+    }
+
+    drawWordGuess();
+  }
+
+  // 14. WORD SEARCH
+  function wordsearch() {
+    $("gInstructions").textContent =
+      "Find the hidden words in the letter grid. Select a word by clicking its first and last letter. Words run horizontally or vertically.";
+
+    const words = level === "Easy" ? ["STAR","MOON","SUN"]
+      : level === "Hard" ? ["GALAXY","PLANET","ORBIT","COMET","NEBULA"]
+      : ["STAR","MOON","PLANET","ORBIT"];
+
+    const n = level === "Easy" ? 7 : level === "Hard" ? 11 : 9;
+    const grid = Array.from({ length: n }, () => Array(n).fill(""));
+    const placements = [];
+
+    words.forEach(word => {
+      let placed = false;
+      for (let tries = 0; tries < 100 && !placed; tries++) {
+        const vertical = Math.random() < .5;
+        const r = Math.floor(Math.random() * (vertical ? n - word.length + 1 : n));
+        const c = Math.floor(Math.random() * (vertical ? n : n - word.length + 1));
+        let valid = true;
+
+        for (let i = 0; i < word.length; i++) {
+          const rr = r + (vertical ? i : 0), cc = c + (vertical ? 0 : i);
+          if (grid[rr][cc] && grid[rr][cc] !== word[i]) valid = false;
+        }
+
+        if (!valid) continue;
+        for (let i = 0; i < word.length; i++)
+          grid[r + (vertical ? i : 0)][c + (vertical ? 0 : i)] = word[i];
+
+        placements.push(word);
+        placed = true;
+      }
+    });
+
+    for (let r = 0; r < n; r++) for (let c = 0; c < n; c++)
+      if (!grid[r][c]) grid[r][c] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"[Math.floor(Math.random() * 26)];
+
+    state = { grid, words, found: [], first: null };
+    drawWordSearch();
+  }
+
+  function drawWordSearch() {
+    board.replaceChildren();
+
+    const list = document.createElement("p");
+    list.textContent = "Find: " + state.words.join(" • ");
+    board.append(list);
+
+    const n = state.grid.length;
+    const grid = document.createElement("div");
+    grid.style.cssText =
+      `display:grid;grid-template-columns:repeat(${n},1fr);gap:3px;max-width:440px;margin:15px auto`;
+
+    state.grid.forEach((row, r) => row.forEach((letter, c) => {
+      const el = button(letter, () => selectWord(r,c));
+      el.style.cssText = "aspect-ratio:1;min-width:0;padding:0;font-size:clamp(11px,2.5vw,19px)";
+      grid.append(el);
+    }));
+
+    board.append(grid);
+  }
+
+  function selectWord(r,c) {
+    if (!state.first) {
+      state.first = { r,c };
+      status("Now select the final letter of the word.");
+      return;
+    }
+
+    const a = state.first;
+    state.first = null;
+    let word = "";
+
+    if (a.r === r) {
+      const start = Math.min(a.c,c), end = Math.max(a.c,c);
+      for (let x = start; x <= end; x++) word += state.grid[r][x];
+    } else if (a.c === c) {
+      const start = Math.min(a.r,r), end = Math.max(a.r,r);
+      for (let y = start; y <= end; y++) word += state.grid[y][c];
+    }
+
+    const reverse = word.split("").reverse().join("");
+    const match = state.words.find(w => !state.found.includes(w) && (w === word || w === reverse));
+
+    if (match) {
+      state.found.push(match);
+      status("Found " + match + "!");
+      if (state.found.length === state.words.length) {
+        award("wordsearch");
+        status("You found every hidden word!", true);
+      }
+      drawWordSearch();
+    } else status("That isn't a hidden word. Try again.");
+  }
+
+  // 15. BRICK BREAKER
+  function brick() {
+    $("gInstructions").textContent =
+      "Move the paddle with your mouse or left and right arrow keys. Bounce the ball to break all bricks. Keep the ball above the paddle!";
+
+    const canvas = document.createElement("canvas");
+    canvas.width = 520;
+    canvas.height = 360;
+    canvas.style.cssText = "width:min(100%,520px);display:block;margin:12px auto;border:1px solid #8dc9f4;border-radius:12px;background:#111e31;touch-action:none";
+    board.append(canvas);
+
+    const ctx = canvas.getContext("2d");
+    const rows = level === "Easy" ? 3 : level === "Hard" ? 6 : 4;
+    const cols = 8;
+    state = {
+      canvas, ctx, x:260, y:260, dx: level === "Hard" ? 4 : 3,
+      dy: -3, paddle:220, bricks:[], over:false, score:0
+    };
+
+    for (let r=0;r<rows;r++) for (let c=0;c<cols;c++)
+      state.bricks.push({x:12+c*63,y:30+r*24,alive:true});
+
+    canvas.addEventListener("mousemove", e => {
+      const rect = canvas.getBoundingClientRect();
+      state.paddle = (e.clientX - rect.left) * canvas.width / rect.width - 40;
+    });
+
+    canvas.addEventListener("touchmove", e => {
+      e.preventDefault();
+      const rect = canvas.getBoundingClientRect();
+      state.paddle = (e.touches[0].clientX - rect.left) * canvas.width / rect.width - 40;
+    }, { passive:false });
+
+    gameTimer = setInterval(drawBrick, 16);
+  }
+
+  function drawBrick() {
+    const s = state, ctx = s.ctx;
+    if (current !== "brick" || s.over) return;
+
+    ctx.clearRect(0,0,520,360);
+
+    s.bricks.forEach(b => {
+      if (!b.alive) return;
+      ctx.fillStyle = "#91ccef";
+      ctx.fillRect(b.x,b.y,56,15);
+    });
+
+    ctx.fillStyle = "#d5e9ff";
+    ctx.fillRect(Math.max(0,Math.min(440,s.paddle)),330,80,12);
+
+    ctx.beginPath();
+    ctx.arc(s.x,s.y,7,0,Math.PI*2);
+    ctx.fillStyle = "#c7aaff";
+    ctx.fill();
+
+    s.x += s.dx; s.y += s.dy;
+
+    if (s.x < 7 || s.x > 513) s.dx *= -1;
+    if (s.y < 7) s.dy *= -1;
+
+    if (s.y > 320 && s.y < 345 && s.x > s.paddle && s.x < s.paddle+80)
+      s.dy = -Math.abs(s.dy);
+
+    s.bricks.forEach(b => {
+      if (b.alive && s.x > b.x && s.x < b.x+56 && s.y > b.y && s.y < b.y+15) {
+        b.alive = false; s.dy *= -1; s.score++;
+      }
+    });
+
+    if (s.bricks.every(b=>!b.alive)) {
+      s.over = true; stopTimer(); award("brick");
+      status("All bricks broken! You win!",true);
+    } else if (s.y > 360) {
+      s.over = true; stopTimer();
+      status("The ball fell. Final score: "+s.score,true);
+    } else {
+      $("gStatus").textContent = "Bricks broken: "+s.score;
+    }
+  }
+
+  // 16. WHACK-A-MOLE
+  function mole() {
+    $("gInstructions").textContent =
+      "Tap the mole whenever it appears. Earn points before the timer ends. Hard mode gives you less time.";
+
+    state = { score:0, seconds:level==="Easy"?40:level==="Hard"?20:30, active:-1, over:false };
+    board.replaceChildren();
+
+    const score = document.createElement("h3");
+    score.id = "moleScore";
+    score.style.textAlign = "center";
+    board.append(score);
+
+    const clock = document.createElement("h3");
+    clock.id = "moleClock";
+    clock.style.textAlign = "center";
+    board.append(clock);
+
+    const grid = document.createElement("div");
+    grid.style.cssText = "display:grid;grid-template-columns:repeat(3,1fr);gap:10px;max-width:390px;margin:15px auto";
+
+    for(let i=0;i<9;i++) {
+      const hole = button("🕳️",()=>hitMole(i));
+      hole.style.cssText = "aspect-ratio:1;font-size:clamp(24px,5vw,38px)";
+      hole.id = "mole"+i;
+      grid.append(hole);
+    }
+
+    board.append(grid);
+    updateMole();
+
+    timer = setInterval(() => {
+      if (current!=="mole" || state.over) return;
+      state.seconds--;
+      if(state.seconds<=0) {
+        state.over=true; stopTimer();
+        if(state.score>=10) award("mole");
+        status("Time's up! Your score: "+state.score,true);
+        return;
+      }
+      updateMole();
+    },1000);
+
+    gameTimer = setInterval(() => {
+      if(current!=="mole" || state.over) return;
+      state.active = Math.floor(Math.random()*9);
+      for(let i=0;i<9;i++) {
+        const el=$("mole"+i);
+        if(el) el.textContent=i===state.active?"🐹":"🕳️";
+      }
+    },level==="Hard"?550:level==="Easy"?1200:850);
+  }
+
+  function updateMole() {
+    $("moleScore").textContent = "Score: "+state.score;
+    $("moleClock").textContent = "Time: "+state.seconds+" seconds";
+  }
+
+  function hitMole(i) {
+    if(state.over || i!==state.active) return;
+    state.score++;
+    state.active=-1;
+    $("mole"+i).textContent="✨";
+    updateMole();
+  }
+
+  // Keyboard controls for maze.
+  document.addEventListener("keydown", event => {
+    if(stage.hidden || current!=="maze") return;
+    const map={ArrowUp:0,ArrowRight:1,ArrowDown:2,ArrowLeft:3};
+    if(map[event.key]!==undefined) {
+      event.preventDefault();
+      moveMaze(map[event.key]);
+    }
+  });
+
+  // Larger Snake screen: fix the old three-column parent layout.
+  const snakeStyle = document.createElement("style");
+  snakeStyle.textContent = `
+    #gBoard:has(.snake-board) {
+      display:block!important;
+      width:100%!important;
+      grid-column:1/-1!important;
+    }
+    #gBoard .snake-board {
+      width:min(88vw,560px)!important;
+      max-width:560px!important;
+      aspect-ratio:1!important;
+      margin:18px auto!important;
+      grid-template-columns:repeat(15,minmax(0,1fr))!important;
+    }
+    #gBoard .snake-cell {min-width:0;min-height:0}
+    #gBoard .snake-board + .game-controls {width:100%}
+  `;
+  document.head.append(snakeStyle);
+
+  // Add the eight new games to the existing library.
+  renderCards();
+  console.info("AETHRA Games Batch 2 loaded: 8 additional games.");
+})();

@@ -1,0 +1,1817 @@
+
+"use strict";
+
+(() => {
+    if (window.AETHRA2DRenderer) return;
+
+    // ================================================
+    // AETHRA FANTASY WORLD — UNIFIED 2D RENDERER
+    // Mansion + City + Forest + Dungeon
+    // Version 3.2.0
+    // ================================================
+
+    const VERSION = "3.2.0";
+
+    // Mansion systems
+    const engine = window.AETHRARoomEngine;
+    const scenes = window.AETHRARoomScenes;
+
+    // City systems
+    const CITY = window.AETHRAFantasyCity;
+    const CITY_ENGINE = window.AETHRACityEngine;
+    const CITY_SCENES = window.AETHRACityScenes;
+    const CITY_MOVEMENT = window.AETHRACityMovement;
+
+    // World coordinator
+    const ROUTER = window.AETHRAWorldRouter;
+
+    const container = document.getElementById("locationScene");
+
+    if (!engine || !scenes || !container) {
+        console.error(
+            "[AETHRA Renderer] Mansion renderer dependencies missing."
+        );
+        return;
+    }
+
+    if (
+        !CITY ||
+        !CITY_ENGINE ||
+        !CITY_SCENES ||
+        !CITY_MOVEMENT ||
+        !ROUTER
+    ) {
+        console.error(
+            "[AETHRA Renderer] City or World Router dependencies missing."
+        );
+        return;
+    }
+
+    if (!ROUTER.isInitialized()) {
+        ROUTER.initialize();
+    }
+
+    CITY_MOVEMENT.initialize({
+        width: 100,
+        depth: 100,
+        speed: 5
+    });
+
+    CITY_MOVEMENT.setMovementEnabled(false);
+
+    // ================================================
+    // SCENE ELEMENTS
+    // ================================================
+
+    container.innerHTML = "";
+
+    const stage = document.createElement("div");
+    stage.className = "fw-scene-stage";
+
+    const background = document.createElement("div");
+    background.className = "fw-scene-background";
+
+    const shade = document.createElement("div");
+    shade.className = "fw-scene-shade";
+
+    const doors = document.createElement("div");
+    doors.className = "fw-door-layer";
+
+    // One persistent player element for all regions.
+    const player = document.createElement("div");
+    player.className = "fw-player";
+    player.setAttribute("aria-label", "Your character");
+
+    const avatar = document.createElement("img");
+    avatar.className = "fw-player-avatar";
+    avatar.src =
+        "assets/vendor/characters/zonark-aether/zonark-aether.png";
+    avatar.alt = "Zonark Aether";
+    avatar.draggable = false;
+    avatar.decoding = "async";
+    avatar.style.transformOrigin = "center bottom";
+
+    avatar.addEventListener("error", () => {
+        console.error(
+            "[AETHRA Renderer] Character image could not be loaded:",
+            avatar.src
+        );
+    });
+
+    player.appendChild(avatar);
+
+    const prompt = document.createElement("div");
+    prompt.className = "fw-interaction-prompt";
+    prompt.hidden = true;
+
+    // ================================================
+    // MOBILE CONTROLS
+    // ================================================
+
+    const controls = document.createElement("div");
+    controls.className = "fw-mobile-controls";
+
+    controls.innerHTML = `
+        <div class="fw-direction-pad">
+            <button type="button" data-direction="forward">▲</button>
+            <div>
+                <button type="button" data-direction="left">◀</button>
+                <button type="button" data-direction="backward">▼</button>
+                <button type="button" data-direction="right">▶</button>
+            </div>
+        </div>
+        <button type="button" class="fw-interact-button">
+            INTERACT
+        </button>
+    `;
+
+    stage.append(
+        background,
+        shade,
+        doors,
+        player,
+        prompt,
+        controls
+    );
+
+    container.appendChild(stage);
+
+    // ================================================
+    // INPUT
+    // ================================================
+
+    const directionKeys = {
+        w: "forward",
+        arrowup: "forward",
+
+        s: "backward",
+        arrowdown: "backward",
+
+        a: "left",
+        arrowleft: "left",
+
+        d: "right",
+        arrowright: "right"
+    };
+
+    const heldKeys = new Set();
+
+    // ================================================
+    // RENDERER STATE
+    // ================================================
+
+    let lastTime = performance.now();
+
+    let transitionBusy = false;
+
+    let nearestDoor = null;
+    let portalNearby = false;
+    let treasuryNearby = false;
+
+    let mansionEntranceNearby = false;
+    let cityEntranceNearby = false;
+
+    // Dynamic City / Forest / Dungeon exits.
+    let cityInteractions = [];
+    let nearestCityExit = null;
+
+    let activeRegion = ROUTER.getCurrentRegion();
+
+    const PORTAL_ID = "returnToAethra";
+    const TREASURY_PASSAGE_ID = "bedroomTreasury";
+
+    // Mansion interaction positions.
+    const PORTAL_X_PERCENT = 50;
+    const PORTAL_Y_PERCENT = 35;
+
+    const FIREPLACE_X_PERCENT = 66;
+    const FIREPLACE_Y_PERCENT = 55;
+
+    const REAR_DOOR_X_PERCENT = 50;
+    const REAR_DOOR_Y_PERCENT = 68;
+
+    // Player depth scaling.
+    const BACKGROUND_SCALE = 0.88;
+    const FOREGROUND_SCALE = 1.12;
+
+    // City movement uses a 100 × 100 coordinate space.
+    const CITY_WORLD_WIDTH = 100;
+    const CITY_WORLD_DEPTH = 100;
+
+    // ================================================
+    // MANSION ↔ CENTRAL SQUARE CONNECTION
+    // ================================================
+
+    const WORLD_ENTRANCE = Object.freeze({
+        mansionRoomId: "mansionExterior",
+        cityLocationId: "central-square",
+
+        mansion: {
+            x: 0,
+            z: 13.0,
+            interactionDistance: 2.8,
+            markerLeft: 50,
+            markerTop: 89
+        },
+
+        city: {
+            x: 0,
+            z: 43,
+            interactionDistance: 5.0,
+            markerLeft: 50,
+            markerTop: 93
+        },
+
+        mansionArrival: {
+            x: 0,
+            z: 10.5
+        },
+
+        cityArrival: {
+            x: 0,
+            z: 39
+        }
+    });
+
+    // ================================================
+    // GENERAL HELPERS
+    // ================================================
+
+    function isTyping() {
+        const target = document.activeElement;
+
+        return target && (
+            target.isContentEditable ||
+            ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName)
+        );
+    }
+
+    function getPercent(value, dimension) {
+        const safeDimension =
+            Number.isFinite(dimension) && dimension > 0
+                ? dimension
+                : 100;
+
+        return ((value / safeDimension) + 0.5) * 100;
+    }
+
+    function getActiveRegion() {
+        return ROUTER.getCurrentRegion();
+    }
+
+    function isMansionActive() {
+        return getActiveRegion() === "mansion";
+    }
+
+    function isCityActive() {
+        return getActiveRegion() === "city";
+    }
+
+    function getActiveLocationId() {
+        return ROUTER.getActiveLocationId();
+    }
+
+    function setPrompt(message) {
+        prompt.textContent = message;
+        prompt.hidden = false;
+    }
+
+    function clearPrompt() {
+        prompt.hidden = true;
+    }
+
+    // ================================================
+    // MOVEMENT MODE
+    // ================================================
+
+    function synchronizeMovementMode() {
+        const region = getActiveRegion();
+
+        if (region === "city") {
+            engine.setMovementEnabled(false);
+            CITY_MOVEMENT.setMovementEnabled(true);
+        } else {
+            CITY_MOVEMENT.setMovementEnabled(false);
+            engine.setMovementEnabled(true);
+        }
+    }
+
+    // ================================================
+    // MANSION DOOR POSITIONS
+    // ================================================
+
+    function getDoorScreenPosition(room, door) {
+        if (
+            room.id === "mainHall" &&
+            door.destination === "mansionBack"
+        ) {
+            return {
+                left: REAR_DOOR_X_PERCENT,
+                top: REAR_DOOR_Y_PERCENT
+            };
+        }
+
+        return {
+            left: getPercent(door.x, room.width),
+            top: getPercent(door.z, room.depth)
+        };
+    }
+
+    function getDoorInteractionPosition(room, door) {
+        if (
+            room.id === "mainHall" &&
+            door.destination === "mansionBack"
+        ) {
+            return {
+                x: (
+                    (REAR_DOOR_X_PERCENT / 100) - 0.5
+                ) * room.width,
+
+                z: (
+                    (REAR_DOOR_Y_PERCENT / 100) - 0.5
+                ) * room.depth
+            };
+        }
+
+        return {
+            x: door.x,
+            z: door.z
+        };
+    }
+
+    // ================================================
+    // INVISIBLE INTERACTION HOTSPOTS
+    // ================================================
+
+    function makeInvisibleHotspot(
+        id,
+        label,
+        left,
+        top,
+        width,
+        height
+    ) {
+        const button = document.createElement("button");
+
+        button.type = "button";
+        button.id = id;
+        button.className = "fw-secret-hotspot";
+
+        button.setAttribute("aria-label", label);
+        button.title = "";
+
+        Object.assign(button.style, {
+            position: "absolute",
+
+            left: left + "%",
+            top: top + "%",
+
+            width: width + "%",
+            height: height + "%",
+
+            transform: "translate(-50%, -50%)",
+
+            opacity: "0",
+            visibility: "visible",
+
+            pointerEvents: "auto",
+
+            background: "transparent",
+            border: "none",
+            outline: "none",
+            boxShadow: "none",
+
+            padding: "0",
+            margin: "0",
+
+            cursor: "pointer",
+            touchAction: "manipulation",
+
+            zIndex: "30",
+
+            WebkitTapHighlightColor: "transparent"
+        });
+
+        return button;
+    }
+
+    // ================================================
+    // VISIBLE ENTRANCE MARKER
+    // ================================================
+
+    function createEntranceMarker(
+        id,
+        label,
+        left,
+        top,
+        callback
+    ) {
+        const button = document.createElement("button");
+
+        button.type = "button";
+        button.className = "fw-door-marker fw-world-entrance";
+        button.id = id;
+
+        button.textContent = "✧";
+        button.title = label;
+        button.setAttribute("aria-label", label);
+
+        button.style.left = left + "%";
+        button.style.top = top + "%";
+
+        button.addEventListener("click", event => {
+            event.preventDefault();
+            event.stopPropagation();
+
+            if (transitionBusy) return;
+
+            callback(true);
+        });
+
+        doors.appendChild(button);
+
+        return button;
+    }
+
+    // ================================================
+    // AUTOMATIC GRAPH EXIT POSITIONS
+    // ================================================
+
+    /*
+     * Every connection gets a stable position around
+     * the edge of its scene.
+     *
+     * The same calculation is used when rendering the
+     * destination scene. This lets the player arrive
+     * near the matching return entrance.
+     *
+     * These are generic positions until individual
+     * background entrance coordinates are available.
+     */
+
+    function getGraphConnections(locationId) {
+        if (!locationId) return [];
+
+        const connections = CITY.getConnections(locationId);
+
+        if (!Array.isArray(connections)) return [];
+
+        return connections
+            .filter(scene => scene && scene.id)
+            .slice()
+            .sort((a, b) => {
+                return String(a.id).localeCompare(String(b.id));
+            });
+    }
+
+    function getPerimeterPosition(index, total) {
+        const margin = 14;
+        const span = 100 - margin * 2;
+
+        const perimeter = span * 4;
+
+        const step = perimeter / Math.max(total, 1);
+        let distance = ((index + 0.5) * step) % perimeter;
+
+        // Top edge: left → right.
+        if (distance < span) {
+            return {
+                left: margin + distance,
+                top: margin
+            };
+        }
+
+        distance -= span;
+
+        // Right edge: top → bottom.
+        if (distance < span) {
+            return {
+                left: 100 - margin,
+                top: margin + distance
+            };
+        }
+
+        distance -= span;
+
+        // Bottom edge: right → left.
+        if (distance < span) {
+            return {
+                left: 100 - margin - distance,
+                top: 100 - margin
+            };
+        }
+
+        distance -= span;
+
+        // Left edge: bottom → top.
+        return {
+            left: margin,
+            top: 100 - margin - distance
+        };
+    }
+
+    function getGraphExitPosition(locationId, destinationId) {
+        const connections = getGraphConnections(locationId);
+
+        const index = connections.findIndex(
+            scene => scene.id === destinationId
+        );
+
+        if (index < 0) return null;
+
+        return getPerimeterPosition(index, connections.length);
+    }
+
+    function screenPositionToWorld(position) {
+        return {
+            x: ((position.left / 100) - 0.5) * CITY_WORLD_WIDTH,
+            z: ((position.top / 100) - 0.5) * CITY_WORLD_DEPTH
+        };
+    }
+
+    function getGraphArrivalPosition(locationId, sourceId) {
+        const entrance = getGraphExitPosition(
+            locationId,
+            sourceId
+        );
+
+        if (!entrance) {
+            return {
+                x: 0,
+                z: 0
+            };
+        }
+
+        const world = screenPositionToWorld(entrance);
+
+        // Move the player slightly inside the destination,
+        // away from the entrance marker.
+        const length = Math.hypot(world.x, world.z) || 1;
+        const offset = 7.5;
+
+        return {
+            x: world.x - (world.x / length) * offset,
+            z: world.z - (world.z / length) * offset
+        };
+    }
+
+    function shouldUseSpecialMansionConnection(
+        currentLocationId,
+        destinationId
+    ) {
+        // Central Square already has its dedicated Mansion
+        // entrance and return position.
+        if (
+            currentLocationId === WORLD_ENTRANCE.cityLocationId &&
+            destinationId === "mansion-exterior"
+        ) {
+            return true;
+        }
+
+        return false;
+    }
+
+    // ================================================
+    // MANSION RENDERING
+    // ================================================
+
+    function renderMansion() {
+        const room = engine.getCurrentRoom();
+
+        if (!room) {
+            console.warn(
+                "[AETHRA Renderer] No current Mansion room."
+            );
+            return;
+        }
+
+        const scene = scenes.get(room.id);
+
+        stage.dataset.region = "mansion";
+        stage.dataset.room = room.id;
+
+        if (room.id === "mansionExterior") {
+            const exteriorScene = CITY_SCENES.get("mansion-exterior");
+
+            background.style.backgroundImage =
+                exteriorScene?.imagePath
+                    ? `url("${exteriorScene.imagePath}")`
+                    : "none";
+
+            background.style.backgroundPosition =
+                exteriorScene?.backgroundPosition || "center center";
+
+        } else {
+            background.style.backgroundImage = scene
+                ? `url("${scene.image}")`
+                : "none";
+
+            background.style.backgroundPosition =
+                scene?.backgroundPosition || "center center";
+        }
+
+        doors.innerHTML = "";
+
+        renderMansionDoors();
+        renderTreasuryPassage();
+
+        if (room.id === WORLD_ENTRANCE.mansionRoomId) {
+            renderMansionCityEntrance();
+            renderMansionGraphConnections();
+        }
+
+        updatePlayer();
+    }
+
+    function renderMansionDoors() {
+        const room = engine.getCurrentRoom();
+
+        if (!room) return;
+
+        doors.innerHTML = "";
+
+        engine.getAvailableDoors().forEach(door => {
+            const button = document.createElement("button");
+
+            button.type = "button";
+            button.className = "fw-door-marker";
+
+            button.textContent = "✧";
+            button.title = door.label;
+
+            button.setAttribute(
+                "aria-label",
+                door.label
+            );
+
+            const position = getDoorScreenPosition(room, door);
+
+            button.style.left = position.left + "%";
+            button.style.top = position.top + "%";
+
+            button.addEventListener("click", () => {
+                enterRoom(door.destination);
+            });
+
+            doors.appendChild(button);
+        });
+    }
+
+    function renderMansionCityEntrance() {
+        const entrance = WORLD_ENTRANCE.mansion;
+
+        createEntranceMarker(
+            "fw-mansion-city-entrance",
+            "Enter Central Square",
+            entrance.markerLeft,
+            entrance.markerTop,
+            enterCityFromMansion
+        );
+    }
+
+    // ================================================
+    // MANSION EXTERIOR GRAPH CONNECTIONS
+    // ================================================
+
+    /*
+     * The Mansion Exterior is represented in the City
+     * graph as "mansion-exterior".
+     *
+     * Its Central Square connection is handled by the
+     * dedicated Mansion entrance above.
+     *
+     * Other graph connections, such as Royal Training
+     * Grounds, are rendered here.
+     */
+
+    function renderMansionGraphConnections() {
+        const locationId = "mansion-exterior";
+
+        const connections = getGraphConnections(locationId)
+            .filter(scene => {
+                return scene.id !== WORLD_ENTRANCE.cityLocationId;
+            });
+
+        connections.forEach(destination => {
+            const position = getGraphExitPosition(
+                locationId,
+                destination.id
+            );
+
+            if (!position) return;
+
+            createEntranceMarker(
+                "fw-mansion-graph-" + destination.id,
+                "Enter " + destination.name,
+                position.left,
+                position.top,
+                force => enterCityFromMansionGraph(
+                    destination.id,
+                    force
+                )
+            );
+        });
+    }
+
+    function enterCityFromMansionGraph(destinationId, force = false) {
+        if (
+            transitionBusy ||
+            !isMansionActive() ||
+            engine.getCurrentRoomId() !==
+                WORLD_ENTRANCE.mansionRoomId
+        ) {
+            return;
+        }
+
+        if (!CITY.isConnected("mansion-exterior", destinationId)) {
+            return;
+        }
+
+        const sourcePosition = engine.getPlayerState();
+
+        const markerPosition = getGraphExitPosition(
+            "mansion-exterior",
+            destinationId
+        );
+
+        const markerWorld = markerPosition
+            ? screenPositionToWorld(markerPosition)
+            : null;
+
+        if (!force && sourcePosition && markerWorld) {
+            const distance = Math.hypot(
+                sourcePosition.x - markerWorld.x,
+                sourcePosition.z - markerWorld.z
+            );
+
+            if (distance > 5) {
+                setPrompt(
+                    "Walk to the entrance to " + destinationId + "."
+                );
+                return;
+            }
+        }
+
+        runTransition(() => {
+            const success = ROUTER.enterCity(destinationId);
+
+            if (success === false) return false;
+
+            CITY_MOVEMENT.setPlayerPosition(
+                getGraphArrivalPosition(
+                    destinationId,
+                    "mansion-exterior"
+                ).x,
+                getGraphArrivalPosition(
+                    destinationId,
+                    "mansion-exterior"
+                ).z
+            );
+
+            renderRoom();
+
+            return true;
+        });
+    }
+
+    // ================================================
+    // MAIN OFFICE MAGIC CIRCLE
+    // ================================================
+
+    // The original Magic Circle return button is created
+    // by Fantacy World.js. No duplicate hotspot is added.
+
+    // ================================================
+    // HIDDEN TREASURY PASSAGE
+    // ================================================
+
+    function renderTreasuryPassage() {
+        if (engine.getCurrentRoomId() !== "privateBedroom") {
+            return;
+        }
+
+        const passage = makeInvisibleHotspot(
+            "fw-fireplace-treasury-portal",
+            "Open the hidden Treasury passage",
+            FIREPLACE_X_PERCENT,
+            FIREPLACE_Y_PERCENT,
+            12,
+            22
+        );
+
+        passage.addEventListener("click", event => {
+            event.preventDefault();
+            event.stopPropagation();
+
+            if (transitionBusy) return;
+
+            interactWithTreasury(true);
+        });
+
+        doors.appendChild(passage);
+    }
+
+    // ================================================
+    // CITY / FOREST / DUNGEON RENDERING
+    // ================================================
+
+    function renderCity() {
+        const locationId = CITY.getCurrentLocationId();
+
+        if (!locationId) {
+            console.warn(
+                "[AETHRA Renderer] No current City location."
+            );
+            return;
+        }
+
+        const scene = CITY_SCENES.get(locationId);
+
+        stage.dataset.region = "city";
+        stage.dataset.room = locationId;
+
+        background.style.backgroundImage = scene?.imagePath
+            ? `url("${scene.imagePath}")`
+            : "none";
+
+        background.style.backgroundPosition =
+            scene?.backgroundPosition || "center center";
+
+        doors.innerHTML = "";
+
+        nearestDoor = null;
+        portalNearby = false;
+        treasuryNearby = false;
+        mansionEntranceNearby = false;
+        cityEntranceNearby = false;
+
+        cityInteractions = [];
+        nearestCityExit = null;
+
+        // Preserve the dedicated Mansion entrance.
+        if (locationId === WORLD_ENTRANCE.cityLocationId) {
+            renderCityMansionEntrance();
+        }
+
+        renderCityGraphConnections(locationId);
+
+        clearPrompt();
+        updatePlayer();
+    }
+
+    function renderCityMansionEntrance() {
+        const entrance = WORLD_ENTRANCE.city;
+
+        createEntranceMarker(
+            "fw-central-square-mansion-entrance",
+            "Return to Mansion Exterior",
+            entrance.markerLeft,
+            entrance.markerTop,
+            enterMansionFromCity
+        );
+    }
+
+    // ================================================
+    // DYNAMIC GRAPH CONNECTORS
+    // ================================================
+
+    function renderCityGraphConnections(locationId) {
+        const connections = getGraphConnections(locationId);
+
+        connections.forEach(destination => {
+            // Central Square ↔ Mansion is already handled
+            // by the dedicated entrance marker.
+            if (
+                shouldUseSpecialMansionConnection(
+                    locationId,
+                    destination.id
+                )
+            ) {
+                return;
+            }
+
+            const position = getGraphExitPosition(
+                locationId,
+                destination.id
+            );
+
+            if (!position) return;
+
+            const world = screenPositionToWorld(position);
+
+            const interaction = {
+                id: destination.id,
+                name: destination.name,
+                x: world.x,
+                z: world.z,
+                interactionDistance: 5,
+                position
+            };
+
+            cityInteractions.push(interaction);
+
+            createEntranceMarker(
+                "fw-exit-" + destination.id,
+                "Travel to " + destination.name,
+                position.left,
+                position.top,
+                force => travelThroughGraphConnection(
+                    destination.id,
+                    force
+                )
+            );
+        });
+    }
+
+    // ================================================
+    // TRANSITION HELPER
+    // ================================================
+
+    function runTransition(action) {
+        if (transitionBusy) return;
+
+        transitionBusy = true;
+        releaseAll();
+
+        stage.classList.add("fw-room-transition");
+
+        window.setTimeout(() => {
+            let success = false;
+
+            try {
+                success = action() !== false;
+            } catch (error) {
+                console.error(
+                    "[AETHRA Renderer] World transition failed:",
+                    error
+                );
+            }
+
+            if (!success) {
+                stage.classList.remove("fw-room-transition");
+                transitionBusy = false;
+                return;
+            }
+
+            window.setTimeout(() => {
+                stage.classList.remove("fw-room-transition");
+                transitionBusy = false;
+
+                updatePlayer();
+                findNearestInteraction();
+            }, 180);
+
+        }, 280);
+    }
+
+    // ================================================
+    // GRAPH TRAVEL
+    // ================================================
+
+    function travelThroughGraphConnection(
+        destinationId,
+        force = false
+    ) {
+        if (
+            transitionBusy ||
+            !isCityActive()
+        ) {
+            return;
+        }
+
+        const sourceId = CITY.getCurrentLocationId();
+
+        if (!sourceId || !CITY.isConnected(sourceId, destinationId)) {
+            return;
+        }
+
+        // Returning from the Royal Training Grounds to
+        // the actual Mansion Exterior enters the Mansion
+        // region instead of opening a duplicate City scene.
+        if (destinationId === "mansion-exterior") {
+            if (!force) {
+                const position = CITY_MOVEMENT.getPlayerState();
+                const exit = getGraphExitPosition(
+                    sourceId,
+                    destinationId
+                );
+
+                if (position && exit) {
+                    const world = screenPositionToWorld(exit);
+
+                    const distance = Math.hypot(
+                        position.x - world.x,
+                        position.z - world.z
+                    );
+
+                    if (distance > 5) {
+                        setPrompt("Walk to the Mansion entrance.");
+                        return;
+                    }
+                }
+            }
+
+            runTransition(() => {
+                const arrival = getGraphArrivalPosition(
+                    "mansion-exterior",
+                    sourceId
+                );
+
+                const success = ROUTER.enterMansion(
+                    WORLD_ENTRANCE.mansionRoomId
+                );
+
+                if (success === false) return false;
+
+                engine.setPlayerPosition(
+                    arrival.x,
+                    arrival.z
+                );
+
+                renderRoom();
+
+                return true;
+            });
+
+            return;
+        }
+
+        runTransition(() => {
+            const success = CITY.travelTo(destinationId);
+
+            if (success === false) return false;
+
+            const arrival = getGraphArrivalPosition(
+                destinationId,
+                sourceId
+            );
+
+            CITY_MOVEMENT.setPlayerPosition(
+                arrival.x,
+                arrival.z
+            );
+
+            renderRoom();
+
+            return true;
+        });
+    }
+
+    // ================================================
+    // MAIN RENDER ENTRY POINT
+    // ================================================
+
+    function renderRoom() {
+        activeRegion = getActiveRegion();
+
+        if (activeRegion === "city") {
+            renderCity();
+        } else {
+            renderMansion();
+        }
+
+        synchronizeMovementMode();
+    }
+
+    // ================================================
+    // PLAYER RENDERING
+    // ================================================
+
+    function updatePlayer() {
+        let position;
+        let width;
+        let depth;
+
+        if (isCityActive()) {
+            position = CITY_MOVEMENT.getPlayerState();
+
+            width = CITY_WORLD_WIDTH;
+            depth = CITY_WORLD_DEPTH;
+
+        } else {
+            const room = engine.getCurrentRoom();
+
+            if (!room) return;
+
+            position = engine.getPlayerState();
+
+            width = room.width;
+            depth = room.depth;
+        }
+
+        if (!position) return;
+
+        player.style.display = "";
+
+        player.style.left =
+            getPercent(position.x, width) + "%";
+
+        player.style.top =
+            getPercent(position.z, depth) + "%";
+
+        const safeDepth =
+            Number.isFinite(depth) && depth > 0
+                ? depth
+                : 1;
+
+        const depthProgress = Math.max(
+            0,
+            Math.min(
+                1,
+                (position.z / safeDepth) + 0.5
+            )
+        );
+
+        const depthScale =
+            BACKGROUND_SCALE +
+            (
+                FOREGROUND_SCALE - BACKGROUND_SCALE
+            ) * depthProgress;
+
+        avatar.style.scale = depthScale.toFixed(3);
+
+        player.classList.toggle(
+            "is-moving",
+            heldKeys.size > 0
+        );
+    }
+
+    // ================================================
+    // ENTRANCE DISTANCE CHECKS
+    // ================================================
+
+    function isNearMansionCityEntrance() {
+        if (
+            !isMansionActive() ||
+            engine.getCurrentRoomId() !==
+                WORLD_ENTRANCE.mansionRoomId
+        ) {
+            return false;
+        }
+
+        const position = engine.getPlayerState();
+        const entrance = WORLD_ENTRANCE.mansion;
+
+        if (!position) return false;
+
+        return Math.hypot(
+            position.x - entrance.x,
+            position.z - entrance.z
+        ) <= entrance.interactionDistance;
+    }
+
+    function isNearCityMansionEntrance() {
+        if (
+            !isCityActive() ||
+            CITY.getCurrentLocationId() !==
+                WORLD_ENTRANCE.cityLocationId
+        ) {
+            return false;
+        }
+
+        const position = CITY_MOVEMENT.getPlayerState();
+        const entrance = WORLD_ENTRANCE.city;
+
+        if (!position) return false;
+
+        return Math.hypot(
+            position.x - entrance.x,
+            position.z - entrance.z
+        ) <= entrance.interactionDistance;
+    }
+
+    // ================================================
+    // MANSION INTERACTION DETECTION
+    // ================================================
+
+    function findNearestInteraction() {
+        if (isCityActive()) {
+            findCityInteraction();
+            return;
+        }
+
+        if (!isMansionActive()) {
+            nearestDoor = null;
+            portalNearby = false;
+            treasuryNearby = false;
+            mansionEntranceNearby = false;
+
+            clearPrompt();
+            return;
+        }
+
+        const room = engine.getCurrentRoom();
+        const position = engine.getPlayerState();
+
+        if (!room || !position) return;
+
+        nearestDoor = null;
+        portalNearby = false;
+        treasuryNearby = false;
+        mansionEntranceNearby = false;
+
+        let shortestDistance = Infinity;
+
+        engine.getAvailableDoors().forEach(door => {
+            const interactionPosition =
+                getDoorInteractionPosition(room, door);
+
+            const distance = Math.hypot(
+                position.x - interactionPosition.x,
+                position.z - interactionPosition.z
+            );
+
+            if (distance < shortestDistance) {
+                shortestDistance = distance;
+                nearestDoor = door;
+            }
+        });
+
+        if (shortestDistance > 2.2) {
+            nearestDoor = null;
+        }
+
+        if (room.id === "privateOffice") {
+            const distance = Math.hypot(
+                position.x,
+                position.z - (-room.depth * 0.15)
+            );
+
+            portalNearby = distance <= 2.8;
+        }
+
+        if (room.id === "privateBedroom") {
+            const passages = engine.getAvailableSecretPassages();
+
+            const passage = passages.find(
+                item => item.id === TREASURY_PASSAGE_ID
+            );
+
+            if (passage) {
+                const distance = Math.hypot(
+                    position.x - passage.x,
+                    position.z - passage.z
+                );
+
+                treasuryNearby =
+                    distance <= passage.interactionDistance;
+            }
+        }
+
+        if (room.id === WORLD_ENTRANCE.mansionRoomId) {
+            mansionEntranceNearby =
+                isNearMansionCityEntrance();
+        }
+
+        if (portalNearby) {
+            setPrompt("Press E · Return to AETHRA");
+
+        } else if (treasuryNearby) {
+            setPrompt("Press E · Open Hidden Treasury Passage");
+
+        } else if (mansionEntranceNearby) {
+            setPrompt("Press E · Enter Central Square");
+
+        } else if (nearestDoor) {
+            setPrompt(`Press E · ${nearestDoor.label}`);
+
+        } else {
+            clearPrompt();
+        }
+    }
+
+    // ================================================
+    // CITY / FOREST / DUNGEON INTERACTION DETECTION
+    // ================================================
+
+    function findCityInteraction() {
+        nearestDoor = null;
+        portalNearby = false;
+        treasuryNearby = false;
+        mansionEntranceNearby = false;
+        cityEntranceNearby = false;
+        nearestCityExit = null;
+
+        const locationId = CITY.getCurrentLocationId();
+
+        if (!locationId) {
+            clearPrompt();
+            return;
+        }
+
+        const position = CITY_MOVEMENT.getPlayerState();
+
+        if (!position) {
+            clearPrompt();
+            return;
+        }
+
+        // Special Central Square → Mansion entrance.
+        if (
+            locationId === WORLD_ENTRANCE.cityLocationId &&
+            isNearCityMansionEntrance()
+        ) {
+            cityEntranceNearby = true;
+            setPrompt("Press E · Return to Mansion");
+            return;
+        }
+
+        let shortestDistance = Infinity;
+
+        cityInteractions.forEach(exit => {
+            const distance = Math.hypot(
+                position.x - exit.x,
+                position.z - exit.z
+            );
+
+            if (distance < shortestDistance) {
+                shortestDistance = distance;
+                nearestCityExit = exit;
+            }
+        });
+
+        if (
+            shortestDistance <=
+            (nearestCityExit?.interactionDistance || 5)
+        ) {
+            setPrompt(
+                "Press E · Travel to " + nearestCityExit.name
+            );
+        } else {
+            nearestCityExit = null;
+            clearPrompt();
+        }
+    }
+
+    // ================================================
+    // MANSION ROOM TRANSITIONS
+    // ================================================
+
+    function enterRoom(destination) {
+        if (
+            transitionBusy ||
+            !isMansionActive()
+        ) {
+            return;
+        }
+
+        transitionBusy = true;
+        releaseAll();
+
+        stage.classList.add("fw-room-transition");
+
+        window.setTimeout(() => {
+            const success = engine.changeRoom(destination);
+
+            if (success === false) {
+                stage.classList.remove("fw-room-transition");
+                transitionBusy = false;
+                return;
+            }
+
+            window.setTimeout(() => {
+                stage.classList.remove("fw-room-transition");
+                transitionBusy = false;
+            }, 150);
+
+        }, 280);
+    }
+
+    // ================================================
+    // MANSION → CENTRAL SQUARE
+    // ================================================
+
+    function enterCityFromMansion(force = false) {
+        if (
+            transitionBusy ||
+            !isMansionActive() ||
+            engine.getCurrentRoomId() !==
+                WORLD_ENTRANCE.mansionRoomId
+        ) {
+            return;
+        }
+
+        if (!force && !isNearMansionCityEntrance()) {
+            setPrompt(
+                "Walk down the central path to enter Central Square."
+            );
+            return;
+        }
+
+        runTransition(() => {
+            const success = ROUTER.enterCity(
+                WORLD_ENTRANCE.cityLocationId
+            );
+
+            if (success === false) return false;
+
+            CITY_MOVEMENT.setPlayerPosition(
+                WORLD_ENTRANCE.cityArrival.x,
+                WORLD_ENTRANCE.cityArrival.z
+            );
+
+            renderRoom();
+
+            return true;
+        });
+    }
+
+    // ================================================
+    // CENTRAL SQUARE → MANSION
+    // ================================================
+
+    function enterMansionFromCity(force = false) {
+        if (
+            transitionBusy ||
+            !isCityActive() ||
+            CITY.getCurrentLocationId() !==
+                WORLD_ENTRANCE.cityLocationId
+        ) {
+            return;
+        }
+
+        if (!force && !isNearCityMansionEntrance()) {
+            setPrompt(
+                "Walk to the southern entrance to return to the Mansion."
+            );
+            return;
+        }
+
+        runTransition(() => {
+            const success = ROUTER.enterMansion(
+                WORLD_ENTRANCE.mansionRoomId
+            );
+
+            if (success === false) return false;
+
+            engine.setPlayerPosition(
+                WORLD_ENTRANCE.mansionArrival.x,
+                WORLD_ENTRANCE.mansionArrival.z
+            );
+
+            renderRoom();
+
+            return true;
+        });
+    }
+
+    // ================================================
+    // MAGIC CIRCLE INTERACTION
+    // ================================================
+
+    function interactWithPortal(force = false) {
+        if (
+            transitionBusy ||
+            !isMansionActive() ||
+            engine.getCurrentRoomId() !== "privateOffice"
+        ) {
+            return;
+        }
+
+        if (!force && !portalNearby) {
+            setPrompt(
+                "Approach the Magic Circle behind your desk."
+            );
+            return;
+        }
+
+        releaseAll();
+
+        transitionBusy = true;
+
+        stage.classList.add("fw-room-transition");
+
+        window.setTimeout(() => {
+            engine.interactWithPortal(PORTAL_ID);
+        }, 280);
+    }
+
+    // ================================================
+    // TREASURY INTERACTION
+    // ================================================
+
+    function interactWithTreasury(force = false) {
+        if (
+            transitionBusy ||
+            !isMansionActive() ||
+            engine.getCurrentRoomId() !== "privateBedroom"
+        ) {
+            return;
+        }
+
+        if (!force && !treasuryNearby) {
+            setPrompt("Approach the bedroom fireplace.");
+            return;
+        }
+
+        releaseAll();
+
+        transitionBusy = true;
+
+        stage.classList.add("fw-room-transition");
+
+        window.setTimeout(() => {
+            const success = engine.interactWithSecretPassage(
+                TREASURY_PASSAGE_ID,
+                force
+            );
+
+            if (!success) {
+                stage.classList.remove("fw-room-transition");
+                transitionBusy = false;
+            }
+        }, 280);
+    }
+
+    // ================================================
+    // INTERACTION INPUT
+    // ================================================
+
+    function interact() {
+        if (transitionBusy) return;
+
+        if (isCityActive()) {
+            if (cityEntranceNearby) {
+                enterMansionFromCity(false);
+                return;
+            }
+
+            if (nearestCityExit) {
+                travelThroughGraphConnection(
+                    nearestCityExit.id,
+                    false
+                );
+            }
+
+            return;
+        }
+
+        if (!isMansionActive()) return;
+
+        if (portalNearby) {
+            interactWithPortal(false);
+            return;
+        }
+
+        if (treasuryNearby) {
+            interactWithTreasury(false);
+            return;
+        }
+
+        if (mansionEntranceNearby) {
+            enterCityFromMansion(false);
+            return;
+        }
+
+        if (nearestDoor) {
+            enterRoom(nearestDoor.destination);
+        }
+    }
+
+    // ================================================
+    // DIRECTIONAL MOVEMENT
+    // ================================================
+
+    function setDirection(direction, pressed) {
+        if (isCityActive()) {
+            CITY_MOVEMENT.setKey(direction, pressed);
+        } else {
+            engine.setKey(direction, pressed);
+        }
+
+        if (pressed) {
+            heldKeys.add(direction);
+        } else {
+            heldKeys.delete(direction);
+        }
+    }
+
+    function releaseAll() {
+        [
+            "forward",
+            "backward",
+            "left",
+            "right"
+        ].forEach(direction => {
+            engine.setKey(direction, false);
+        });
+
+        CITY_MOVEMENT.releaseAll();
+
+        heldKeys.clear();
+
+        updatePlayer();
+    }
+
+    // ================================================
+    // KEYBOARD EVENTS
+    // ================================================
+
+    function handleKeyDown(event) {
+        if (isTyping()) return;
+
+        const key = event.key.toLowerCase();
+
+        if (directionKeys[key]) {
+            event.preventDefault();
+
+            setDirection(
+                directionKeys[key],
+                true
+            );
+        }
+
+        if (key === "e" && !event.repeat) {
+            event.preventDefault();
+            interact();
+        }
+    }
+
+    function handleKeyUp(event) {
+        const key = event.key.toLowerCase();
+
+        if (directionKeys[key]) {
+            setDirection(
+                directionKeys[key],
+                false
+            );
+        }
+    }
+
+    window.addEventListener("keydown", handleKeyDown);
+    window.addEventListener("keyup", handleKeyUp);
+
+    window.addEventListener("blur", releaseAll);
+
+    document.addEventListener("visibilitychange", () => {
+        if (document.hidden) {
+            releaseAll();
+        }
+    });
+
+    // ================================================
+    // MOBILE MOVEMENT
+    // ================================================
+
+    controls.querySelectorAll("[data-direction]").forEach(button => {
+        const direction = button.dataset.direction;
+
+        button.addEventListener("pointerdown", event => {
+            event.preventDefault();
+
+            button.setPointerCapture?.(event.pointerId);
+
+            setDirection(direction, true);
+        });
+
+        [
+            "pointerup",
+            "pointercancel",
+            "lostpointercapture"
+        ].forEach(type => {
+            button.addEventListener(type, () => {
+                setDirection(direction, false);
+            });
+        });
+    });
+
+    controls.querySelector(".fw-interact-button")
+        .addEventListener("click", interact);
+
+    // ================================================
+    // MANSION ENGINE EVENTS
+    // ================================================
+
+    engine.on("roomChanged", () => {
+        if (!isMansionActive()) return;
+
+        releaseAll();
+        renderRoom();
+
+        window.setTimeout(() => {
+            stage.classList.remove("fw-room-transition");
+            transitionBusy = false;
+        }, 150);
+    });
+
+    engine.on("returnToAethraRequested", () => {
+        window.dispatchEvent(
+            new CustomEvent("fantasyWorldReturnRequested")
+        );
+    });
+
+    // ================================================
+    // WORLD ROUTER EVENTS
+    // ================================================
+
+    ROUTER.on("regionChanged", detail => {
+        releaseAll();
+
+        activeRegion = detail.currentRegion;
+
+        transitionBusy = false;
+
+        stage.classList.add("fw-room-transition");
+
+        renderRoom();
+
+        window.setTimeout(() => {
+            stage.classList.remove("fw-room-transition");
+        }, 180);
+    });
+
+    ROUTER.on("locationChanged", detail => {
+        if (detail.region !== getActiveRegion()) {
+            return;
+        }
+
+        releaseAll();
+        renderRoom();
+    });
+
+    // ================================================
+    // CITY MOVEMENT EVENTS
+    // ================================================
+
+    CITY_MOVEMENT.on("positionChanged", () => {
+        if (isCityActive()) {
+            updatePlayer();
+        }
+    });
+
+    // ================================================
+    // ANIMATION LOOP
+    // ================================================
+
+    function animate(time) {
+        const delta = Math.min(
+            (time - lastTime) / 1000,
+            0.05
+        );
+
+        lastTime = time;
+
+        if (!transitionBusy) {
+            if (isCityActive()) {
+                CITY_MOVEMENT.update(delta);
+            } else {
+                engine.update(delta);
+            }
+
+            updatePlayer();
+            findNearestInteraction();
+        }
+
+        requestAnimationFrame(animate);
+    }
+
+    // ================================================
+    // INITIALIZATION
+    // ================================================
+
+    synchronizeMovementMode();
+
+    renderRoom();
+
+    requestAnimationFrame(animate);
+
+    // ================================================
+    // PUBLIC API
+    // ================================================
+
+    window.AETHRA2DRenderer = Object.freeze({
+        version: VERSION,
+
+        renderRoom,
+        interact,
+
+        interactWithPortal,
+        interactWithTreasury,
+
+        enterCityFromMansion,
+        enterMansionFromCity,
+
+        travelThroughGraphConnection,
+
+        getCurrentRoom: () => {
+            return isMansionActive()
+                ? engine.getCurrentRoomId()
+                : null;
+        },
+
+        getCurrentLocation: getActiveLocationId,
+
+        getActiveRegion,
+
+        releaseAll
+    });
+
+    console.info(
+        "[AETHRA] Unified 2D Renderer V" +
+        VERSION +
+        " initialized."
+    );
+
+})();
+
+

@@ -1,0 +1,664 @@
+
+"use strict";
+
+(() => {
+    // ================================================
+    // AETHRA FANTASY WORLD — CITY ENGINE
+    // ================================================
+
+    const VERSION = "1.0.0";
+    const SAVE_KEY = "aethra_city_world_state_v1";
+    const MAX_HISTORY = 100;
+
+    // ================================================
+    // INTERNAL STATE
+    // ================================================
+
+    const state = {
+        initialized: false,
+        locations: new Map(),
+        connections: new Map(),
+        currentLocation: null,
+        previousLocations: [],
+        movementEnabled: true
+    };
+
+    const listeners = new Map();
+
+    // ================================================
+    // EVENTS
+    // ================================================
+
+    function emit(eventName, detail = {}) {
+        const callbacks = listeners.get(eventName);
+
+        if (callbacks) {
+            callbacks.forEach(callback => {
+                try {
+                    callback(detail);
+                } catch (error) {
+                    console.error(
+                        "[AETHRA City Engine] Event error:",
+                        error
+                    );
+                }
+            });
+        }
+
+        window.dispatchEvent(
+            new CustomEvent("aethraCity:" + eventName, {
+                detail
+            })
+        );
+    }
+
+    function on(eventName, callback) {
+        if (typeof callback !== "function") {
+            return () => {};
+        }
+
+        if (!listeners.has(eventName)) {
+            listeners.set(eventName, new Set());
+        }
+
+        listeners.get(eventName).add(callback);
+
+        return () => {
+            listeners.get(eventName)?.delete(callback);
+        };
+    }
+
+    // ================================================
+    // STORAGE
+    // ================================================
+
+    function saveState() {
+        try {
+            localStorage.setItem(
+                SAVE_KEY,
+                JSON.stringify({
+                    version: VERSION,
+                    currentLocation: state.currentLocation,
+                    previousLocations: state.previousLocations,
+                    savedAt: Date.now()
+                })
+            );
+        } catch (error) {
+            console.warn(
+                "[AETHRA City Engine] Could not save state:",
+                error
+            );
+        }
+    }
+
+    function loadState() {
+        try {
+            const raw = localStorage.getItem(SAVE_KEY);
+
+            if (!raw) return null;
+
+            const saved = JSON.parse(raw);
+
+            if (!saved || typeof saved !== "object") {
+                return null;
+            }
+
+            return saved;
+        } catch (error) {
+            console.warn(
+                "[AETHRA City Engine] Could not load state:",
+                error
+            );
+
+            return null;
+        }
+    }
+
+    // ================================================
+    // LOCATION REGISTRATION
+    // ================================================
+
+    function registerLocations(locations = []) {
+        if (!Array.isArray(locations)) {
+            console.error(
+                "[AETHRA City Engine] Locations must be an array."
+            );
+
+            return false;
+        }
+
+        for (const location of locations) {
+            if (
+                !location ||
+                typeof location.id !== "string" ||
+                !location.id.trim()
+            ) {
+                console.warn(
+                    "[AETHRA City Engine] Invalid location:",
+                    location
+                );
+
+                continue;
+            }
+
+            const id = location.id.trim();
+
+            state.locations.set(id, {
+                ...location,
+                id
+            });
+
+            if (!state.connections.has(id)) {
+                state.connections.set(id, new Set());
+            }
+        }
+
+        emit("locationsRegistered", {
+            count: state.locations.size
+        });
+
+        return true;
+    }
+
+    function getLocation(locationId) {
+        return state.locations.get(locationId) || null;
+    }
+
+    function getAllLocations() {
+        return Array.from(state.locations.values()).map(
+            location => ({ ...location })
+        );
+    }
+
+    function getLocationIds() {
+        return Array.from(state.locations.keys());
+    }
+
+    // ================================================
+    // TWO-WAY CONNECTION SYSTEM
+    // ================================================
+
+    function connect(locationA, locationB, options = {}) {
+        if (
+            !state.locations.has(locationA) ||
+            !state.locations.has(locationB)
+        ) {
+            console.warn(
+                "[AETHRA City Engine] Cannot connect unknown locations:",
+                locationA,
+                locationB
+            );
+
+            return false;
+        }
+
+        if (locationA === locationB) {
+            console.warn(
+                "[AETHRA City Engine] A location cannot connect to itself."
+            );
+
+            return false;
+        }
+
+        // Every normal connection is automatically reversible.
+        state.connections.get(locationA).add(locationB);
+        state.connections.get(locationB).add(locationA);
+
+        emit("connectionCreated", {
+            locationA,
+            locationB,
+            options
+        });
+
+        return true;
+    }
+
+    function disconnect(locationA, locationB) {
+        const first = state.connections.get(locationA);
+        const second = state.connections.get(locationB);
+
+        if (!first || !second) {
+            return false;
+        }
+
+        first.delete(locationB);
+        second.delete(locationA);
+
+        emit("connectionRemoved", {
+            locationA,
+            locationB
+        });
+
+        return true;
+    }
+
+    function getConnections(locationId) {
+        const connections = state.connections.get(locationId);
+
+        if (!connections) return [];
+
+        return Array.from(connections).map(id => {
+            return state.locations.get(id);
+        }).filter(Boolean);
+    }
+
+    function isConnected(locationA, locationB) {
+        return Boolean(
+            state.connections.get(locationA)?.has(locationB)
+        );
+    }
+
+    // ================================================
+    // CURRENT LOCATION
+    // ================================================
+
+    function getCurrentLocation() {
+        return getLocation(state.currentLocation);
+    }
+
+    function getCurrentLocationId() {
+        return state.currentLocation;
+    }
+
+    // ================================================
+    // LOCATION TRAVEL
+    // ================================================
+
+    function travelTo(locationId, options = {}) {
+        const destination = state.locations.get(locationId);
+
+        if (!destination) {
+            emit("travelFailed", {
+                destination: locationId,
+                reason: "Location does not exist."
+            });
+
+            return false;
+        }
+
+        if (state.currentLocation === locationId) {
+            return true;
+        }
+
+        const previousLocation = state.currentLocation;
+
+        // Normal walking must follow an actual connection.
+        if (
+            !options.force &&
+            previousLocation &&
+            !isConnected(previousLocation, locationId)
+        ) {
+            emit("travelFailed", {
+                previousLocation,
+                destination: locationId,
+                reason: "No direct entrance or exit connects these locations."
+            });
+
+            return false;
+        }
+
+        if (
+            previousLocation &&
+            !options.noHistory
+        ) {
+            state.previousLocations.push(previousLocation);
+
+            if (state.previousLocations.length > MAX_HISTORY) {
+                state.previousLocations.shift();
+            }
+        }
+
+        state.currentLocation = locationId;
+
+        saveState();
+
+        emit("locationChanged", {
+            previousLocation,
+            currentLocation: locationId,
+            location: destination,
+            method: options.method || "walk"
+        });
+
+        return true;
+    }
+
+    // ================================================
+    // RETURN TO PREVIOUS LOCATION
+    // ================================================
+
+    function goBack() {
+        if (!state.previousLocations.length) {
+            return false;
+        }
+
+        const previousLocation =
+            state.previousLocations[
+                state.previousLocations.length - 1
+            ];
+
+        if (!state.locations.has(previousLocation)) {
+            state.previousLocations.pop();
+            saveState();
+
+            return false;
+        }
+
+        if (
+            state.currentLocation &&
+            !isConnected(state.currentLocation, previousLocation)
+        ) {
+            emit("travelFailed", {
+                previousLocation: state.currentLocation,
+                destination: previousLocation,
+                reason: "The return connection does not exist."
+            });
+
+            return false;
+        }
+
+        state.previousLocations.pop();
+
+        const oldLocation = state.currentLocation;
+
+        state.currentLocation = previousLocation;
+
+        saveState();
+
+        emit("locationChanged", {
+            previousLocation: oldLocation,
+            currentLocation: previousLocation,
+            location: getLocation(previousLocation),
+            method: "back"
+        });
+
+        return true;
+    }
+
+    // ================================================
+    // FORWARD AND BACKWARD ROUTE FINDING
+    // ================================================
+
+    function findRoute(startId, destinationId) {
+        if (
+            !state.locations.has(startId) ||
+            !state.locations.has(destinationId)
+        ) {
+            return null;
+        }
+
+        if (startId === destinationId) {
+            return [startId];
+        }
+
+        const queue = [[startId]];
+        const visited = new Set([startId]);
+
+        while (queue.length) {
+            const route = queue.shift();
+            const currentId = route[route.length - 1];
+
+            const neighbours = state.connections.get(currentId);
+
+            if (!neighbours) continue;
+
+            for (const neighbour of neighbours) {
+                if (visited.has(neighbour)) continue;
+
+                const newRoute = [...route, neighbour];
+
+                if (neighbour === destinationId) {
+                    return newRoute;
+                }
+
+                visited.add(neighbour);
+                queue.push(newRoute);
+            }
+        }
+
+        return null;
+    }
+
+    function canReach(startId, destinationId) {
+        return findRoute(startId, destinationId) !== null;
+    }
+
+    // ================================================
+    // LOCATION SEARCH
+    // ================================================
+
+    function normalizeSearch(value) {
+        return String(value || "")
+            .toLowerCase()
+            .trim()
+            .replace(/[^a-z0-9\s-]/g, "")
+            .replace(/\s+/g, " ");
+    }
+
+    function searchLocations(query) {
+        const search = normalizeSearch(query);
+
+        if (!search) return [];
+
+        const results = [];
+
+        for (const location of state.locations.values()) {
+            const name = normalizeSearch(location.name);
+            const id = normalizeSearch(location.id);
+            const aliases = Array.isArray(location.aliases)
+                ? location.aliases.map(normalizeSearch)
+                : [];
+
+            let score = 0;
+
+            if (name === search || id === search) {
+                score = 100;
+            } else if (aliases.includes(search)) {
+                score = 95;
+            } else if (
+                name.startsWith(search) ||
+                id.startsWith(search)
+            ) {
+                score = 80;
+            } else if (
+                name.includes(search) ||
+                id.includes(search)
+            ) {
+                score = 60;
+            } else if (
+                aliases.some(alias => alias.includes(search))
+            ) {
+                score = 50;
+            }
+
+            if (score > 0) {
+                results.push({
+                    location: { ...location },
+                    score
+                });
+            }
+        }
+
+        return results.sort(
+            (a, b) => b.score - a.score
+        );
+    }
+
+    // ================================================
+    // DIRECT SEARCH TELEPORT
+    // ================================================
+
+    function teleportTo(locationId) {
+        if (!state.locations.has(locationId)) {
+            return false;
+        }
+
+        return travelTo(locationId, {
+            force: true,
+            method: "teleport"
+        });
+    }
+
+    function teleportBySearch(query) {
+        const results = searchLocations(query);
+
+        if (!results.length) {
+            emit("searchFailed", {
+                query
+            });
+
+            return false;
+        }
+
+        return teleportTo(results[0].location.id);
+    }
+
+    // ================================================
+    // MOVEMENT CONTROL
+    // ================================================
+
+    function setMovementEnabled(enabled) {
+        state.movementEnabled = Boolean(enabled);
+
+        emit("movementEnabledChanged", {
+            enabled: state.movementEnabled
+        });
+    }
+
+    function isMovementEnabled() {
+        return state.movementEnabled;
+    }
+
+    // ================================================
+    // INITIALIZATION
+    // ================================================
+
+    function initialize(options = {}) {
+        if (state.initialized) {
+            return true;
+        }
+
+        const locations = options.locations || [];
+
+        registerLocations(locations);
+
+        // Connections are supplied by the scene/map configuration.
+        const connections = options.connections || [];
+
+        for (const connection of connections) {
+            if (!Array.isArray(connection)) continue;
+
+            connect(
+                connection[0],
+                connection[1],
+                connection[2] || {}
+            );
+        }
+
+        const saved = loadState();
+
+        const requestedStart = options.startLocation || null;
+
+        if (
+            saved &&
+            state.locations.has(saved.currentLocation)
+        ) {
+            state.currentLocation = saved.currentLocation;
+
+            state.previousLocations = Array.isArray(
+                saved.previousLocations
+            )
+                ? saved.previousLocations.filter(id =>
+                    state.locations.has(id)
+                )
+                : [];
+
+        } else if (
+            requestedStart &&
+            state.locations.has(requestedStart)
+        ) {
+            state.currentLocation = requestedStart;
+
+        } else {
+            state.currentLocation =
+                state.locations.keys().next().value || null;
+        }
+
+        state.initialized = true;
+
+        saveState();
+
+        emit("ready", {
+            currentLocation: state.currentLocation,
+            location: getCurrentLocation(),
+            locationCount: state.locations.size
+        });
+
+        console.log(
+            `[AETHRA] City Engine V${VERSION} initialized.`
+        );
+
+        return true;
+    }
+
+    // ================================================
+    // RESET
+    // ================================================
+
+    function reset() {
+        state.previousLocations = [];
+        state.currentLocation = null;
+
+        try {
+            localStorage.removeItem(SAVE_KEY);
+        } catch (error) {
+            console.warn(error);
+        }
+
+        emit("reset");
+    }
+
+    // ================================================
+    // PUBLIC API
+    // ================================================
+
+    window.AETHRACityEngine = Object.freeze({
+        version: VERSION,
+
+        on,
+        initialize,
+
+        registerLocations,
+        getLocation,
+        getAllLocations,
+        getLocationIds,
+
+        connect,
+        disconnect,
+        getConnections,
+        isConnected,
+
+        getCurrentLocation,
+        getCurrentLocationId,
+
+        travelTo,
+        goBack,
+
+        findRoute,
+        canReach,
+
+        searchLocations,
+        teleportTo,
+        teleportBySearch,
+
+        setMovementEnabled,
+        isMovementEnabled,
+
+        reset
+    });
+
+    console.log(
+        `[AETHRA] City Engine V${VERSION} loaded.`
+    );
+
+})();
+

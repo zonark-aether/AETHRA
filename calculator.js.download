@@ -1,0 +1,743 @@
+
+/* ==========================================
+   AETHRA CALCULATION ENGINE
+   Version 1.1
+   Mathematics + Unit Conversions
+========================================== */
+
+window.AethraCalculator = (() => {
+    "use strict";
+
+    const VERSION = "1.2";
+
+    // ======================================
+    // NUMBER FORMATTING
+    // ======================================
+
+    function formatNumber(value) {
+        if (!Number.isFinite(value)) {
+            return "Invalid result";
+        }
+
+        if (Object.is(value, -0)) value = 0;
+
+        if (
+            Math.abs(value) >= 1e15 ||
+            (Math.abs(value) > 0 && Math.abs(value) < 1e-9)
+        ) {
+            return value.toExponential(8)
+                .replace(/\.?0+e/, "e");
+        }
+
+        return Number(value.toPrecision(12)).toString();
+    }
+
+    // ======================================
+    // SAFE MATHEMATICAL PARSER
+    // No eval() or Function()
+    // ======================================
+
+    function calculate(expression) {
+        if (
+            typeof expression !== "string" ||
+            !expression.trim()
+        ) {
+            return {
+                success: false,
+                error: "Please provide a mathematical expression."
+            };
+        }
+
+        let input = expression
+            .toLowerCase()
+            .replace(/,/g, "")
+            .replace(/×/g, "*")
+            .replace(/÷/g, "/")
+            .replace(/−/g, "-")
+            .replace(/π/g, "pi")
+            .replace(/\bmultiplied by\b/g, "*")
+            .replace(/\btimes\b/g, "*")
+            .replace(/\bdivided by\b/g, "/")
+            .replace(/\bplus\b/g, "+")
+            .replace(/\bminus\b/g, "-")
+            .replace(/\bmodulo\b/g, "%")
+            .replace(/\bmod\b/g, "%")
+            .replace(/\bto the power of\b/g, "^")
+            .replace(/\braised to\b/g, "^")
+            .replace(/\bpower of\b/g, "^");
+
+        input = input.replace(/\s+/g, "");
+
+        if (!/^[0-9a-z.+\-*/%^(),]*$/.test(input)) {
+            return {
+                success: false,
+                error: "That expression contains unsupported characters."
+            };
+        }
+
+        let position = 0;
+
+        function peek() {
+            return input[position];
+        }
+
+        function consume(char) {
+            if (peek() === char) {
+                position++;
+                return true;
+            }
+
+            return false;
+        }
+
+        function parseExpression() {
+            let value = parseTerm();
+
+            while (true) {
+                if (consume("+")) {
+                    value += parseTerm();
+                } else if (consume("-")) {
+                    value -= parseTerm();
+                } else {
+                    break;
+                }
+            }
+
+            return value;
+        }
+
+        function parseTerm() {
+            let value = parseUnary();
+
+            while (true) {
+                if (consume("*")) {
+                    value *= parseUnary();
+                } else if (consume("/")) {
+                    const divisor = parseUnary();
+
+                    if (divisor === 0) {
+                        throw new Error("Division by zero is not allowed.");
+                    }
+
+                    value /= divisor;
+                } else if (consume("%")) {
+                    const divisor = parseUnary();
+
+                    if (divisor === 0) {
+                        throw new Error("Modulo by zero is not allowed.");
+                    }
+
+                    value %= divisor;
+                } else {
+                    break;
+                }
+            }
+
+            return value;
+        }
+
+        function parseUnary() {
+            if (consume("+")) return parseUnary();
+            if (consume("-")) return -parseUnary();
+
+            return parsePower();
+        }
+
+        function parsePower() {
+            let value = parsePrimary();
+
+            if (consume("^")) {
+                const exponent = parseUnary();
+
+                if (Math.abs(exponent) > 1000) {
+                    throw new Error("That exponent is too large.");
+                }
+
+                value = Math.pow(value, exponent);
+            }
+
+            return value;
+        }
+
+        function parsePrimary() {
+            if (consume("(")) {
+                const value = parseExpression();
+
+                if (!consume(")")) {
+                    throw new Error("Missing closing parenthesis.");
+                }
+
+                return value;
+            }
+
+            const remaining = input.slice(position);
+
+            const numberMatch = remaining.match(
+                /^(?:(?:\d+(?:\.\d*)?)|(?:\.\d+))(?:e[+-]?\d+)?/i
+            );
+
+            if (numberMatch) {
+                position += numberMatch[0].length;
+                return Number(numberMatch[0]);
+            }
+
+            const nameMatch = remaining.match(/^[a-z]+/);
+
+            if (nameMatch) {
+                const name = nameMatch[0];
+                position += name.length;
+
+                if (name === "pi") return Math.PI;
+                if (name === "e") return Math.E;
+
+                const functions = {
+                    sqrt: Math.sqrt,
+                    abs: Math.abs,
+                    floor: Math.floor,
+                    ceil: Math.ceil,
+                    round: Math.round,
+                    sin: Math.sin,
+                    cos: Math.cos,
+                    tan: Math.tan,
+                    asin: Math.asin,
+                    acos: Math.acos,
+                    atan: Math.atan,
+                    log: Math.log10,
+                    ln: Math.log
+                };
+
+                if (!Object.prototype.hasOwnProperty.call(functions, name)) {
+                    throw new Error("Unknown mathematical value: " + name);
+                }
+
+                let argument;
+
+                if (consume("(")) {
+                    argument = parseExpression();
+
+                    if (!consume(")")) {
+                        throw new Error(
+                            "Missing closing parenthesis after " + name + "."
+                        );
+                    }
+                } else {
+                    argument = parseUnary();
+                }
+
+                if (name === "sqrt" && argument < 0) {
+                    throw new Error(
+                        "A real square root cannot be calculated for a negative number."
+                    );
+                }
+
+                if (
+                    (name === "log" || name === "ln") &&
+                    argument <= 0
+                ) {
+                    throw new Error(
+                        "Logarithms require a positive number."
+                    );
+                }
+
+                return functions[name](argument);
+            }
+
+            throw new Error("The expression could not be understood.");
+        }
+
+        try {
+            if (!input) {
+                throw new Error("Please provide a mathematical expression.");
+            }
+
+            const result = parseExpression();
+
+            if (position !== input.length) {
+                throw new Error(
+                    "There is an unexpected part in the expression."
+                );
+            }
+
+            if (!Number.isFinite(result)) {
+                throw new Error(
+                    "The result is outside the supported numeric range."
+                );
+            }
+
+            return {
+                success: true,
+                value: result,
+                formatted: formatNumber(result),
+                expression
+            };
+
+        } catch (error) {
+            return {
+                success: false,
+                error: error.message ||
+                    "Unable to calculate this expression."
+            };
+        }
+    }
+
+    // ======================================
+    // UNIT DEFINITIONS
+    // ======================================
+
+    const units = Object.create(null);
+
+    function addUnit(dimension, aliases, factor, offset = 0) {
+        aliases.forEach(alias => {
+            units[alias.toLowerCase()] = {
+                dimension,
+                factor,
+                offset
+            };
+        });
+    }
+
+    // LENGTH — base: metre
+
+    addUnit("length", ["mm", "millimeter", "millimeters", "millimetre", "millimetres"], 0.001);
+    addUnit("length", ["cm", "centimeter", "centimeters", "centimetre", "centimetres"], 0.01);
+    addUnit("length", ["m", "meter", "meters", "metre", "metres"], 1);
+    addUnit("length", ["km", "kilometer", "kilometers", "kilometre", "kilometres"], 1000);
+    addUnit("length", ["in", "inch", "inches"], 0.0254);
+    addUnit("length", ["ft", "foot", "feet"], 0.3048);
+    addUnit("length", ["yd", "yard", "yards"], 0.9144);
+    addUnit("length", ["mi", "mile", "miles"], 1609.344);
+
+    // TIME — base: second
+
+    addUnit("time", ["ps", "picosecond", "picoseconds"], 1e-12);
+    addUnit("time", ["ns", "nanosecond", "nanoseconds"], 1e-9);
+    addUnit("time", ["us", "µs", "microsecond", "microseconds"], 1e-6);
+    addUnit("time", ["ms", "millisecond", "milliseconds"], 0.001);
+    addUnit("time", ["s", "sec", "second", "seconds"], 1);
+    addUnit("time", ["min", "minute", "minutes"], 60);
+    addUnit("time", ["h", "hr", "hour", "hours"], 3600);
+    addUnit("time", ["day", "days"], 86400);
+    addUnit("time", ["week", "weeks"], 604800);
+
+    // Month and year use average durations.
+
+    addUnit("time", ["month", "months"], 2629800);
+    addUnit("time", ["year", "years", "yr"], 31557600);
+
+    // MASS — base: kilogram
+
+    addUnit("mass", ["mg", "milligram", "milligrams"], 0.000001);
+    addUnit("mass", ["g", "gram", "grams"], 0.001);
+    addUnit("mass", ["kg", "kilogram", "kilograms"], 1);
+    addUnit("mass", ["tonne", "tonnes", "metric ton", "metric tons"], 1000);
+    addUnit("mass", ["lb", "lbs", "pound", "pounds"], 0.45359237);
+    addUnit("mass", ["oz", "ounce", "ounces"], 0.028349523125);
+
+    // VOLUME — base: litre
+
+    addUnit("volume", ["ml", "milliliter", "milliliters", "millilitre", "millilitres"], 0.001);
+    addUnit("volume", ["l", "liter", "liters", "litre", "litres"], 1);
+    addUnit("volume", ["m3", "m³", "cubic meter", "cubic meters"], 1000);
+    addUnit("volume", ["tsp", "teaspoon", "teaspoons"], 0.00492892159375);
+    addUnit("volume", ["tbsp", "tablespoon", "tablespoons"], 0.01478676478125);
+    addUnit("volume", ["cup", "cups"], 0.2365882365);
+    addUnit("volume", ["us gallon", "us gallons", "gallon", "gallons", "gal"], 3.785411784);
+
+    // DIGITAL STORAGE — base: byte
+    // Decimal units
+
+    addUnit("data", ["b", "byte", "bytes"], 1);
+    addUnit("data", ["kb", "kilobyte", "kilobytes"], 1000);
+    addUnit("data", ["mb", "megabyte", "megabytes"], 1000 ** 2);
+    addUnit("data", ["gb", "gigabyte", "gigabytes"], 1000 ** 3);
+    addUnit("data", ["tb", "terabyte", "terabytes"], 1000 ** 4);
+    addUnit("data", ["pb", "petabyte", "petabytes"], 1000 ** 5);
+
+    // Binary units
+
+    addUnit("data", ["kib", "kibibyte", "kibibytes"], 1024);
+    addUnit("data", ["mib", "mebibyte", "mebibytes"], 1024 ** 2);
+    addUnit("data", ["gib", "gibibyte", "gibibytes"], 1024 ** 3);
+    addUnit("data", ["tib", "tebibyte", "tebibytes"], 1024 ** 4);
+    addUnit("data", ["pib", "pebibyte", "pebibytes"], 1024 ** 5);
+
+    // Explicit bit units
+
+    addUnit("data", ["bit", "bits"], 1 / 8);
+    addUnit("data", ["kilobit", "kilobits"], 1000 / 8);
+    addUnit("data", ["megabit", "megabits"], (1000 ** 2) / 8);
+    addUnit("data", ["gigabit", "gigabits"], (1000 ** 3) / 8);
+
+    // TEMPERATURE — base: kelvin
+
+    addUnit("temperature", ["c", "°c", "celsius", "centigrade"], 1, 273.15);
+    addUnit("temperature", ["f", "°f", "fahrenheit"], 5 / 9, 255.3722222222222);
+    addUnit("temperature", ["k", "kelvin"], 1, 0);
+
+    // AREA — base: square metre
+
+    addUnit("area", ["mm2", "mm²", "square millimeter", "square millimeters"], 0.000001);
+    addUnit("area", ["cm2", "cm²", "square centimeter", "square centimeters"], 0.0001);
+    addUnit("area", ["m2", "m²", "square meter", "square meters"], 1);
+    addUnit("area", ["km2", "km²", "square kilometer", "square kilometers"], 1000000);
+    addUnit("area", ["hectare", "hectares", "ha"], 10000);
+    addUnit("area", ["acre", "acres"], 4046.8564224);
+
+    // SPEED — base: metres per second
+
+    addUnit("speed", ["m/s", "meter per second", "meters per second"], 1);
+    addUnit("speed", ["km/h", "kph", "kilometer per hour", "kilometers per hour"], 1000 / 3600);
+    addUnit("speed", ["mph", "mile per hour", "miles per hour"], 1609.344 / 3600);
+    addUnit("speed", ["ft/s", "feet per second"], 0.3048);
+
+    // ======================================
+    // UNIT NORMALIZATION
+    // ======================================
+
+    function normalizeUnit(unit) {
+        return String(unit || "")
+            .toLowerCase()
+            .trim()
+            .replace(/[²]/g, "2")
+            .replace(/[³]/g, "3")
+            .replace(/\s+/g, " ");
+    }
+
+    // ======================================
+    // UNIT CONVERSION
+    // ======================================
+
+    function convert(value, fromUnit, toUnit) {
+        value = Number(value);
+
+        if (!Number.isFinite(value)) {
+            return {
+                success: false,
+                error: "Please provide a valid number."
+            };
+        }
+
+        const from = units[normalizeUnit(fromUnit)];
+        const to = units[normalizeUnit(toUnit)];
+
+        if (!from || !to) {
+            return {
+                success: false,
+                error: "One or both units are not supported."
+            };
+        }
+
+        if (from.dimension !== to.dimension) {
+            return {
+                success: false,
+                error: "These units belong to different measurement categories."
+            };
+        }
+
+        let baseValue;
+
+        if (from.dimension === "temperature") {
+            baseValue = value * from.factor + from.offset;
+
+            if (baseValue < 0) {
+                return {
+                    success: false,
+                    error: "Temperatures below absolute zero are not physically valid."
+                };
+            }
+        } else {
+            baseValue = value * from.factor;
+        }
+
+        let result;
+
+        if (to.dimension === "temperature") {
+            result = (baseValue - to.offset) / to.factor;
+        } else {
+            result = baseValue / to.factor;
+        }
+
+        if (!Number.isFinite(result)) {
+            return {
+                success: false,
+                error: "The converted value is outside the supported range."
+            };
+        }
+
+        return {
+            success: true,
+            value: result,
+            formatted: formatNumber(result),
+            from: fromUnit,
+            to: toUnit,
+            dimension: from.dimension
+        };
+    }
+
+    // ======================================
+    // NATURAL-LANGUAGE CONVERSION
+    // ======================================
+
+    const unitAlternatives = Object.keys(units)
+        .sort((a, b) => b.length - a.length)
+        .map(alias => alias.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+
+    const unitPattern = "(?:" + unitAlternatives.join("|") + ")";
+
+    const numberPattern = "(-?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:e[+-]?\\d+)?)";
+
+    function tryConversion(input) {
+        if (typeof input !== "string") return null;
+
+       const text = input
+    .toLowerCase()
+    .replace(/,/g, "")
+    .replace(/[?!.]+$/g, "")
+    .trim();
+
+        const number = numberPattern;
+        const unit = unitPattern;
+
+
+const directPattern = new RegExp(
+    "^(?:convert\\s+)?" +
+    number +
+    "\\s*(" + unit + ")" +
+    "\\s+(?:to|into|in)\\s+" +
+    "(" + unit + ")$",
+    "i"
+);
+
+const howManyPattern = new RegExp(
+    "^how many\\s+(" + unit + ")" +
+    "\\s+(?:are|is)\\s+(?:in|there in)\\s+" +
+    number +
+    "\\s*(" + unit + ")$",
+    "i"
+);
+
+        let match = text.match(directPattern);
+
+        if (match) {
+            const result = convert(match[1], match[2], match[3]);
+
+            if (!result.success) return null;
+
+            return {
+                answered: true,
+                language: "en-US",
+                text:
+                    `${formatNumber(Number(match[1]))} ${match[2]} ` +
+                    `is equal to ${result.formatted} ${match[3]}.`,
+                result
+            };
+        }
+
+        match = text.match(howManyPattern);
+
+        if (match) {
+            const result = convert(match[2], match[3], match[1]);
+
+            if (!result.success) return null;
+
+            return {
+                answered: true,
+                language: "en-US",
+                text:
+                    `${match[2]} ${match[3]} ` +
+                    `is equal to ${result.formatted} ${match[1]}.`,
+                result
+            };
+        }
+
+        return null;
+    }
+
+
+function tryChainedCalculation(input) {
+    if (typeof input !== "string") return null;
+
+    const expression = input
+        .toLowerCase()
+        .replace(/,/g, "")
+        .replace(/×/g, "*")
+        .replace(/÷/g, "/")
+        .replace(/−/g, "-")
+        .replace(/\s*=\s*\?+\s*$/, "")
+        .trim();
+
+    // Recognize: first expression = ___ operator second number
+    const match = expression.match(
+        /^(.+?)\s*=\s*_{2,}\s*((?:[+*/%^]|-)\s*.+)$/
+    );
+
+    if (!match) return null;
+
+    const firstResult = calculate(match[1]);
+
+    if (!firstResult.success) return null;
+
+    const continuedExpression =
+        firstResult.formatted + " " + match[2];
+
+    const finalResult = calculate(continuedExpression);
+
+    if (!finalResult.success) return null;
+
+    return {
+        answered: true,
+        language: "en-US",
+        text: `The answer is ${finalResult.formatted}.`,
+        result: finalResult
+    };
+}
+
+    // ======================================
+    // NATURAL-LANGUAGE MATHEMATICS
+    // ======================================
+
+    function tryCalculation(input) {
+        if (typeof input !== "string") return null;
+
+        let expression = input.toLowerCase().trim();
+
+        expression = expression
+            .replace(/,/g, "")
+            .replace(/×/g, "*")
+            .replace(/÷/g, "/")
+            .replace(/−/g, "-");
+
+        const prefixes = [
+            /^what is\s+/,
+            /^calculate\s+/,
+            /^compute\s+/,
+            /^solve\s+/,
+            /^how much is\s+/,
+            /^what's\s+/,
+            /^tell me\s+/
+        ];
+
+        for (const prefix of prefixes) {
+            expression = expression.replace(prefix, "");
+        }
+
+        expression = expression.replace(/\?+$/g, "").trim();
+
+        if (!expression) return null;
+
+        // Percentage of another number.
+
+        const percentageMatch = expression.match(
+            /^(-?(?:\d+(?:\.\d*)?|\.\d+))\s*%\s*(?:of)\s*(-?(?:\d+(?:\.\d*)?|\.\d+))$/
+        );
+
+        if (percentageMatch) {
+            const percentage = Number(percentageMatch[1]);
+            const amount = Number(percentageMatch[2]);
+            const result = (percentage / 100) * amount;
+
+            if (!Number.isFinite(result)) {
+                return {
+                    answered: true,
+                    language: "en-US",
+                    text: "The result is outside the supported numeric range."
+                };
+            }
+
+            return {
+                answered: true,
+                language: "en-US",
+                text: `${percentage}% of ${amount} is ${formatNumber(result)}.`,
+                result: {
+                    success: true,
+                    value: result,
+                    formatted: formatNumber(result)
+                }
+            };
+        }
+
+        expression = expression
+            .replace(/square root of\s+/g, "sqrt ")
+            .replace(/\bsqrt\s+(-?(?:\d+(?:\.\d*)?|\.\d+))/g, "sqrt($1)")
+            .replace(/\b(sin|cos|tan|asin|acos|atan|log|ln|abs|floor|ceil|round)\s+(-?(?:\d+(?:\.\d*)?|\.\d+))/g, "$1($2)");
+
+        const mathWords =
+            /\b(sqrt|square root|plus|minus|times|multiplied|divided|mod|power|pi|sin|cos|tan|log|ln|round|floor|ceil|abs)\b/;
+
+        const mathSymbols =
+            /[0-9][+\-*/%^()]|[+\-*/%^()]/;
+
+        if (
+            !mathWords.test(expression) &&
+            !mathSymbols.test(expression)
+        ) {
+            return null;
+        }
+
+        const result = calculate(expression);
+
+        if (!result.success) {
+            return {
+                answered: true,
+                language: "en-US",
+                text: result.error
+            };
+        }
+
+        return {
+            answered: true,
+            language: "en-US",
+            text: `The answer is ${result.formatted}.`,
+            result
+        };
+    }
+
+    // ======================================
+    // MAIN REQUEST HANDLER
+    // ======================================
+
+    function process(input) {
+        if (
+            typeof input !== "string" ||
+            !input.trim()
+        ) {
+            return null;
+        }
+
+        const conversion = tryConversion(input);
+
+        if (conversion) return conversion;
+
+
+
+        const chainedCalculation = tryChainedCalculation(input);
+
+if (chainedCalculation) return chainedCalculation;
+
+const calculation = tryCalculation(input);
+
+if (calculation) return calculation;
+        return null;
+    }
+
+    // ======================================
+    // PUBLIC API
+    // ======================================
+
+    return Object.freeze({
+        version: VERSION,
+        calculate,
+        convert,
+        tryConversion,
+        tryCalculation,
+        process,
+        formatNumber
+    });
+
+})();
+
+console.log(
+    "AETHRA Calculation Engine v" +
+    AethraCalculator.version +
+    " loaded."
+);

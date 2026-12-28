@@ -1,0 +1,648 @@
+
+(function () {
+    "use strict";
+
+    // ==========================================
+    // AETHRA FANTASY WORLD — CITY COORDINATOR
+    // Version 1.2.0
+    // ==========================================
+
+    const ENGINE = window.AETHRACityEngine;
+    const SCENES = window.AETHRACityScenes;
+
+    const START_LOCATION = "central-square";
+
+    let initialized = false;
+    let active = false;
+
+    function log(message, data) {
+        console.info("[AETHRA City]", message, data || "");
+    }
+
+    function warn(message, data) {
+        console.warn("[AETHRA City]", message, data || "");
+    }
+
+    // ==========================================
+    // VALIDATION
+    // ==========================================
+
+    function validateDependencies() {
+        if (!ENGINE || !SCENES) {
+            warn("City engine or scene catalogue is missing.");
+            return false;
+        }
+
+        if (
+            typeof ENGINE.initialize !== "function" ||
+            typeof ENGINE.connect !== "function" ||
+            typeof ENGINE.findRoute !== "function"
+        ) {
+            warn("Required City Engine functions are missing.");
+            return false;
+        }
+
+        if (!SCENES.get(START_LOCATION)) {
+            warn("Central Square scene was not found.");
+            return false;
+        }
+
+        return true;
+    }
+
+    // ==========================================
+    // WORLD CONNECTION BLUEPRINT
+    // Each pair creates a two-way connection.
+    // ==========================================
+
+    const CONNECTIONS = [
+
+        // --------------------------------------
+        // MANSION FRONT AND CENTRAL CITY
+        // Mansion Exterior connection is also
+        // handled by the World Router/Renderer.
+        // --------------------------------------
+
+        ["mansion-exterior", "central-square"],
+
+        // --------------------------------------
+        // MAIN CITY GATE AND APPROACH
+        // --------------------------------------
+
+        ["green-meadow", "city-approach-road"],
+        ["city-approach-road", "main-gate-outside"],
+        ["main-gate-outside", "main-gate-inside"],
+        ["main-gate-inside", "central-square"],
+        ["town-overview", "main-gate-outside"],
+
+        // --------------------------------------
+        // CENTRAL SQUARE — CITY DISTRICTS
+        // --------------------------------------
+
+        ["central-square", "adventurers-guild-exterior"],
+        ["central-square", "healing-centre-exterior"],
+        ["central-square", "market-district-1"],
+        ["central-square", "residential-district-1"],
+        ["central-square", "arena-exterior"],
+        ["central-square", "crafting-district-exterior"],
+        ["central-square", "mansion-exterior"],
+
+        // --------------------------------------
+        // ADVENTURERS GUILD
+        // --------------------------------------
+
+        ["adventurers-guild-exterior", "adventurers-guild-interior"],
+
+        // --------------------------------------
+        // HEALING CENTRE
+        // --------------------------------------
+
+        ["healing-centre-exterior", "healing-centre-interior"],
+
+        // --------------------------------------
+        // ROYAL TRAINING GROUNDS
+        // --------------------------------------
+
+        ["mansion-exterior", "royal-training-grounds-exterior"],
+        ["royal-training-grounds-exterior", "royal-training-grounds-interior"],
+
+        // --------------------------------------
+        // RESIDENTIAL DISTRICTS
+        // --------------------------------------
+
+        ["residential-district-1", "residential-district-2"],
+        ["residential-district-1", "residential-district-3"],
+        ["residential-district-3", "nature-corner"],
+
+        // --------------------------------------
+        // ARENA
+        // --------------------------------------
+
+        ["arena-exterior", "arena-interior"],
+
+        // --------------------------------------
+        // MARKET DISTRICTS
+        // --------------------------------------
+
+        ["market-district-1", "market-district-2"],
+        ["market-district-2", "market-district-3"],
+        ["market-district-3", "market-district-4"],
+
+        // --------------------------------------
+        // LIBRARY
+        // --------------------------------------
+
+        ["market-district-4", "grand-library-exterior"],
+        ["grand-library-exterior", "grand-library-interior"],
+
+        // --------------------------------------
+        // CRAFTING DISTRICT
+        // --------------------------------------
+
+        ["crafting-district-exterior", "crafting-district-interior"],
+
+        // --------------------------------------
+        // MAGIC ACCESSORIES SHOP
+        // --------------------------------------
+
+        ["crafting-district-exterior", "magic-accessories-shop-exterior"],
+        ["magic-accessories-shop-exterior", "magic-accessories-shop-interior"],
+
+        // --------------------------------------
+        // FANTASY HARBOUR
+        // --------------------------------------
+
+        ["market-district-4", "fantasy-harbour"],
+
+        // --------------------------------------
+        // DUNGEON ENTRANCE
+        // --------------------------------------
+
+        ["green-meadow", "ancient-dungeon"],
+        ["ancient-dungeon", "dungeon-initial-cave-interior"]
+
+    ];
+
+    // ==========================================
+    // MONSTER FOREST CONNECTIONS
+    // ==========================================
+
+    const FOREST_CONNECTIONS = [
+
+        ["green-meadow", "monster-forest-main-entrance"],
+
+        ["monster-forest-main-entrance", "monster-forest-hunters-outpost"],
+        ["monster-forest-hunters-outpost", "monster-forest-adventurers-camp"],
+
+        ["monster-forest-adventurers-camp", "monster-forest-mysterious-cave"],
+
+        ["monster-forest-adventurers-camp", "monster-forest-dire-wolf-battle"],
+        ["monster-forest-adventurers-camp", "monster-forest-forest-bear-battle"],
+        ["monster-forest-adventurers-camp", "monster-forest-giant-spider-battle"],
+        ["monster-forest-adventurers-camp", "monster-forest-wyvern-encounter"]
+
+    ];
+
+    // ==========================================
+    // DUNGEON CONNECTIONS
+    //
+    // Initial Cave → Floor 1 → Boss 1
+    // → Floor 2 → Boss 2 ... → Floor 10
+    // → Boss 10
+    //
+    // Every connection is reversible.
+    // ==========================================
+
+    function buildDungeonConnections() {
+        const connections = [];
+
+        let previousLocation = "dungeon-initial-cave-interior";
+
+        for (let floor = 1; floor <= 10; floor++) {
+            const number = String(floor).padStart(2, "0");
+
+            const floorId = "dungeon-level-" + number +
+                "-" + getDungeonFloorSlug(floor);
+
+            const bossId = "dungeon-level-" + number +
+                "-boss-chamber";
+
+            connections.push([previousLocation, floorId]);
+            connections.push([floorId, bossId]);
+
+            previousLocation = bossId;
+        }
+
+        return connections;
+    }
+
+    function getDungeonFloorSlug(floor) {
+        const names = {
+            1: "rocky-ruins",
+            2: "underground-caverns",
+            3: "forgotten-catacombs",
+            4: "poisonous-mushroom-forest",
+            5: "crystal-caverns",
+            6: "underground-lava-chambers",
+            7: "cursed-temple",
+            8: "frozen-underground-fortress",
+            9: "abyssal-shadow-depths",
+            10: "ancient-dragons-domain"
+        };
+
+        return names[floor];
+    }
+
+    // ==========================================
+    // REGISTER CONNECTIONS
+    // ==========================================
+
+    function registerConnections() {
+        const allConnections = [
+            ...CONNECTIONS,
+            ...FOREST_CONNECTIONS,
+            ...buildDungeonConnections()
+        ];
+
+        let registered = 0;
+        let skipped = 0;
+
+        allConnections.forEach(function (connection) {
+            const from = connection[0];
+            const to = connection[1];
+
+            if (!SCENES.get(from) || !SCENES.get(to)) {
+                warn("Connection skipped: missing scene.", {
+                    from: from,
+                    to: to
+                });
+
+                skipped++;
+                return;
+            }
+
+            try {
+                const success = ENGINE.connect(from, to);
+
+                if (success !== false) {
+                    registered++;
+                } else {
+                    skipped++;
+                    warn("Connection could not be registered.", connection);
+                }
+
+            } catch (error) {
+                skipped++;
+                warn("Connection registration error.", {
+                    connection: connection,
+                    error: error
+                });
+            }
+        });
+
+        return {
+            registered: registered,
+            skipped: skipped,
+            total: allConnections.length
+        };
+    }
+
+    // ==========================================
+    // INITIALIZATION
+    // ==========================================
+
+    function initialize() {
+        if (initialized) return true;
+
+        if (!validateDependencies()) return false;
+
+        const locations = SCENES.getAll();
+
+        try {
+            ENGINE.initialize({
+                locations: locations,
+                connections: [],
+                startLocation: START_LOCATION
+            });
+
+            const connectionReport = registerConnections();
+
+            ENGINE.setMovementEnabled(false);
+
+            initialized = true;
+            active = false;
+
+            log("Fantasy World initialized.", {
+                totalLocations: locations.length,
+                city: SCENES.getByRegion("city").length,
+                forest: SCENES.getByRegion("forest").length,
+                dungeon: SCENES.getByRegion("dungeon").length,
+                connections: connectionReport,
+                activeRegion: "mansion"
+            });
+
+            window.dispatchEvent(new CustomEvent("aethraCityReady", {
+                detail: {
+                    locationCount: locations.length,
+                    startLocation: START_LOCATION,
+                    connections: connectionReport,
+                    active: false
+                }
+            }));
+
+            return true;
+
+        } catch (error) {
+            warn("City initialization failed.", error);
+            return false;
+        }
+    }
+
+    // ==========================================
+    // REGION ACTIVATION
+    // ==========================================
+
+    function activate(locationId) {
+        if (!initialized) return false;
+
+        const destination = locationId || ENGINE.getCurrentLocationId();
+
+        if (!SCENES.get(destination)) {
+            warn("Unknown activation destination:", destination);
+            return false;
+        }
+
+        if (ENGINE.getCurrentLocationId() !== destination) {
+            if (!ENGINE.teleportTo(destination)) return false;
+        }
+
+        active = true;
+        ENGINE.setMovementEnabled(true);
+
+        window.dispatchEvent(new CustomEvent("aethraCityActivated", {
+            detail: {
+                locationId: ENGINE.getCurrentLocationId(),
+                location: ENGINE.getCurrentLocation()
+            }
+        }));
+
+        log("City region activated.", {
+            location: ENGINE.getCurrentLocationId()
+        });
+
+        return true;
+    }
+
+    function deactivate() {
+        if (!initialized) return false;
+
+        active = false;
+        ENGINE.setMovementEnabled(false);
+
+        window.dispatchEvent(new CustomEvent("aethraCityDeactivated", {
+            detail: {
+                locationId: ENGINE.getCurrentLocationId()
+            }
+        }));
+
+        return true;
+    }
+
+    function isActive() {
+        return active;
+    }
+
+    // ==========================================
+    // LOCATION INFORMATION
+    // ==========================================
+
+    function getCurrentLocation() {
+        if (!initialized || !active) return null;
+        return ENGINE.getCurrentLocation();
+    }
+
+    function getCurrentLocationId() {
+        if (!initialized || !active) return null;
+        return ENGINE.getCurrentLocationId();
+    }
+
+    function getLocation(locationId) {
+        return SCENES.get(locationId);
+    }
+
+    function getAllLocations() {
+        return SCENES.getAll();
+    }
+
+    function searchLocations(query) {
+        return SCENES.search(query);
+    }
+
+    function getLocationsByRegion(region) {
+        return SCENES.getByRegion(region);
+    }
+
+    // ==========================================
+    // TRAVEL
+    // ==========================================
+
+    function travelTo(locationId) {
+        if (!initialized || !active) return false;
+
+        if (!SCENES.get(locationId)) {
+            warn("Unknown location:", locationId);
+            return false;
+        }
+
+        return ENGINE.travelTo(locationId);
+    }
+
+    function goBack() {
+        if (!initialized || !active) return false;
+        return ENGINE.goBack();
+    }
+
+    function getRoute(fromLocation, toLocation) {
+        if (!initialized) return null;
+        return ENGINE.findRoute(fromLocation, toLocation);
+    }
+
+    // ==========================================
+    // TELEPORT — CONVENIENCE ONLY
+    // ==========================================
+
+    function teleportTo(locationId) {
+        if (!initialized || !active) return false;
+
+        if (!SCENES.get(locationId)) {
+            warn("Unknown teleport destination:", locationId);
+            return false;
+        }
+
+        return ENGINE.teleportTo(locationId);
+    }
+
+    // ==========================================
+    // CTRL + F LOCATION FINDER
+    // ==========================================
+
+    function isTypingTarget(target) {
+        if (!target) return false;
+
+        const tag = target.tagName
+            ? target.tagName.toLowerCase()
+            : "";
+
+        return (
+            tag === "input" ||
+            tag === "textarea" ||
+            tag === "select" ||
+            target.isContentEditable
+        );
+    }
+
+    function openLocationFinder() {
+        if (!initialized || !active) return;
+
+        const query = window.prompt(
+            "Find a location in the Fantasy World:"
+        );
+
+        if (query === null || !query.trim()) return;
+
+        const results = searchLocations(query);
+
+        if (results.length === 0) {
+            window.alert("No matching location was found.");
+            return;
+        }
+
+        if (results.length === 1) {
+            const selected = results[0];
+
+            if (window.confirm("Teleport to " + selected.name + "?")) {
+                teleportTo(selected.id);
+            }
+
+            return;
+        }
+
+        const resultText = results.map(function (scene, index) {
+            return (index + 1) + ". " + scene.name;
+        }).join("\n");
+
+        const selection = window.prompt(
+            "Matching locations:\n\n" +
+            resultText +
+            "\n\nEnter the number of your destination:"
+        );
+
+        if (selection === null) return;
+
+        const index = Number(selection) - 1;
+
+        if (
+            !Number.isInteger(index) ||
+            index < 0 ||
+            index >= results.length
+        ) {
+            window.alert("Invalid location selection.");
+            return;
+        }
+
+        const selected = results[index];
+
+        if (window.confirm("Teleport to " + selected.name + "?")) {
+            teleportTo(selected.id);
+        }
+    }
+
+    function handleKeyboard(event) {
+        if (
+            event.ctrlKey &&
+            !event.shiftKey &&
+            !event.altKey &&
+            event.key.toLowerCase() === "f"
+        ) {
+            if (!active || isTypingTarget(event.target)) return;
+
+            event.preventDefault();
+            openLocationFinder();
+        }
+    }
+
+    window.addEventListener("keydown", handleKeyboard);
+
+    // ==========================================
+    // DUNGEON INFORMATION
+    // ==========================================
+
+    function getDungeonFloor(floorNumber) {
+        return SCENES.getDungeonFloor(floorNumber);
+    }
+
+    function getAllDungeonFloors() {
+        const floors = [];
+
+        for (let floor = 1; floor <= 10; floor++) {
+            const pair = getDungeonFloor(floor);
+
+            if (pair) floors.push(pair);
+        }
+
+        return floors;
+    }
+
+    // ==========================================
+    // CONNECTION INFORMATION
+    // ==========================================
+
+    function getConnections(locationId) {
+        if (!initialized) return [];
+        return ENGINE.getConnections(locationId);
+    }
+
+    function isConnected(locationA, locationB) {
+        if (!initialized) return false;
+        return ENGINE.isConnected(locationA, locationB);
+    }
+
+    // ==========================================
+    // PUBLIC API
+    // ==========================================
+
+    window.AETHRAFantasyCity = Object.freeze({
+        version: "1.2.0",
+
+        initialize: initialize,
+
+        activate: activate,
+        deactivate: deactivate,
+        isActive: isActive,
+
+        getCurrentLocation: getCurrentLocation,
+        getCurrentLocationId: getCurrentLocationId,
+        getLocation: getLocation,
+        getAllLocations: getAllLocations,
+        searchLocations: searchLocations,
+        getLocationsByRegion: getLocationsByRegion,
+
+        travelTo: travelTo,
+        goBack: goBack,
+        getRoute: getRoute,
+        teleportTo: teleportTo,
+        openLocationFinder: openLocationFinder,
+
+        getConnections: getConnections,
+        isConnected: isConnected,
+
+        getDungeonFloor: getDungeonFloor,
+        getAllDungeonFloors: getAllDungeonFloors,
+
+        isInitialized: function () {
+            return initialized;
+        }
+    });
+
+    // ==========================================
+    // START
+    // ==========================================
+
+    function startWhenReady() {
+        initialize();
+    }
+
+    if (document.readyState === "loading") {
+        document.addEventListener(
+            "DOMContentLoaded",
+            startWhenReady,
+            { once: true }
+        );
+    } else {
+        startWhenReady();
+    }
+
+})();
+
+
+

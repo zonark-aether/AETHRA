@@ -1,0 +1,407 @@
+/* =========================================
+   AETHRA VOICE LIBRARY
+   Character-specific voices + voice preview
+========================================= */
+
+(() => {
+    "use strict";
+
+    const STORAGE_KEY = "aethraSettingsV1";
+    const synth = window.speechSynthesis;
+
+    let voices = [];
+    let originalSpeakText = null;
+
+    function getSettings() {
+        try {
+            return {
+                voiceName: "",
+                voiceRate: 0.95,
+                voicePitch: 1.10,
+                voiceVolume: 1,
+                language: "en-US",
+                ...JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}")
+            };
+        } catch {
+            return {
+                voiceName: "",
+                voiceRate: 0.95,
+                voicePitch: 1.10,
+                voiceVolume: 1,
+                language: "en-US"
+            };
+        }
+    }
+
+    function loadVoices() {
+        if (!synth) return;
+
+        voices = synth.getVoices();
+
+        const selector = document.getElementById("stVoiceSelect");
+        if (!selector) return;
+
+        const saved = getSettings().voiceName;
+        selector.innerHTML = "";
+
+        if (!voices.length) {
+            selector.innerHTML =
+                '<option value="">No voices available</option>';
+            return;
+        }
+
+        const groups = {
+            en: "English",
+            ur: "Urdu",
+            other: "Other Languages"
+        };
+
+        Object.entries(groups).forEach(([prefix, label]) => {
+            const group = document.createElement("optgroup");
+            group.label = label;
+
+            voices
+                .filter(voice => {
+                    const lang = (voice.lang || "").toLowerCase();
+
+                    return prefix === "other"
+                        ? !lang.startsWith("en") && !lang.startsWith("ur")
+                        : lang.startsWith(prefix);
+                })
+                .forEach(voice => {
+                    const option = document.createElement("option");
+                    option.value = voice.name;
+                    option.textContent = `${voice.name} (${voice.lang})`;
+                    group.appendChild(option);
+                });
+
+            if (group.children.length) {
+                selector.appendChild(group);
+            }
+        });
+
+        selector.value = saved;
+
+        selector.onchange = () => {
+            const settings = getSettings();
+            settings.voiceName = selector.value;
+
+            localStorage.setItem(
+                STORAGE_KEY,
+                JSON.stringify(settings)
+            );
+
+            window.dispatchEvent(
+                new CustomEvent("aethra:voice-settings-change", {
+                    detail: settings
+                })
+            );
+
+            showStatus("Voice selection saved.");
+        };
+
+        renderPreviewButtons();
+    }
+
+    function showStatus(message) {
+        const status = document.getElementById("stVoiceStatus");
+        if (status) status.textContent = message;
+    }
+
+    function getCharacter() {
+        try {
+            const active = window.AETHRA_CHARACTER_SYSTEM?.getActive?.();
+
+            if (active && typeof active === "object") {
+                return active;
+            }
+
+            const activeId =
+                typeof active === "string"
+                    ? active
+                    : localStorage.getItem("aethra_selected_character");
+
+            return (window.AETHRA_CHARACTERS || [])
+                .find(character => character.id === activeId) || null;
+        } catch {
+            return null;
+        }
+    }
+
+    function findVoice(name, language = "en") {
+        if (!name) return null;
+
+        const wanted = name.toLowerCase();
+
+        return voices.find(voice =>
+            voice.name.toLowerCase().includes(wanted) &&
+            (voice.lang || "").toLowerCase().startsWith(language)
+        ) || null;
+    }
+
+    function getCharacterVoice() {
+        const character = getCharacter();
+        const requested = character?.voice || "Zira";
+
+        return {
+            character,
+            requested,
+            voice: findVoice(requested, "en")
+        };
+    }
+
+    function setAnimation(state) {
+        const avatar = document.querySelector(".aethra-home-avatar");
+        if (!avatar) return;
+
+        avatar.classList.remove(
+            "aethra-speaking",
+            "aethra-listening",
+            "aethra-switching"
+        );
+
+        if (state) {
+            avatar.classList.add(`aethra-${state}`);
+        }
+    }
+
+    function dispatchSpeechEvent(eventName, detail = {}) {
+        window.dispatchEvent(
+            new CustomEvent(eventName, { detail })
+        );
+    }
+
+    function speakCharacterText(text) {
+        if (!synth || !text) return;
+
+        const message = String(text).trim();
+        if (!message) return;
+
+        // Keep the existing speech function for Urdu-script replies.
+        if (/[\u0600-\u06FF]/.test(message)) {
+            setAnimation(null);
+
+            if (originalSpeakText) {
+                originalSpeakText(message);
+            }
+
+            return;
+        }
+
+        if (!voices.length) {
+            voices = synth.getVoices();
+        }
+
+        const { character, requested, voice } = getCharacterVoice();
+        const settings = getSettings();
+
+        // If the character's assigned voice is unavailable,
+        // use the saved voice if available, then a sensible English fallback.
+        const fallback =
+            findVoice(settings.voiceName, "en") ||
+            findVoice("Zira", "en") ||
+            voices.find(item =>
+                (item.lang || "").toLowerCase().startsWith("en")
+            );
+
+        const selectedVoice = voice || fallback;
+
+        synth.cancel();
+
+        const utterance = new SpeechSynthesisUtterance(message);
+
+        if (selectedVoice) {
+            utterance.voice = selectedVoice;
+            utterance.lang = selectedVoice.lang || "en-US";
+        } else {
+            utterance.lang = "en-US";
+        }
+
+        utterance.rate = Number(settings.voiceRate ?? 0.95);
+        utterance.pitch = Number(settings.voicePitch ?? 1.10);
+        utterance.volume = Number(settings.voiceVolume ?? 1);
+
+        utterance.onstart = () => {
+            setAnimation("speaking");
+
+            dispatchSpeechEvent("aethra:characterSpeakingStart", {
+                character,
+                voice: selectedVoice?.name || "Browser default"
+            });
+        };
+
+        utterance.onend = () => {
+            setAnimation(null);
+
+            dispatchSpeechEvent("aethra:characterSpeakingEnd", {
+                character
+            });
+        };
+
+        utterance.onerror = () => {
+            setAnimation(null);
+
+            dispatchSpeechEvent("aethra:characterSpeakingEnd", {
+                character,
+                error: true
+            });
+        };
+
+        synth.speak(utterance);
+
+        if (!voice) {
+            console.warn(
+                `AETHRA: ${requested} voice was not found. Using fallback voice.`,
+                selectedVoice?.name || "Browser default"
+            );
+        }
+    }
+
+    function saveVoice(name) {
+        const settings = getSettings();
+        settings.voiceName = name;
+
+        localStorage.setItem(
+            STORAGE_KEY,
+            JSON.stringify(settings)
+        );
+
+        window.dispatchEvent(
+            new CustomEvent("aethra:voice-settings-change", {
+                detail: settings
+            })
+        );
+    }
+
+    function previewSelected() {
+        if (!synth) {
+            showStatus("Speech synthesis is unavailable.");
+            return;
+        }
+
+        const selector = document.getElementById("stVoiceSelect");
+        const voice = voices.find(item =>
+            item.name === selector?.value
+        );
+
+        if (!voice) {
+            showStatus("Please select an available voice.");
+            return;
+        }
+
+        synth.cancel();
+
+        const sample = voice.lang.toLowerCase().startsWith("ur")
+            ? "السلام علیکم، میں ایتھرا ہوں۔"
+            : "Hello. I am AETHRA. How may I assist you today?";
+
+        const utterance = new SpeechSynthesisUtterance(sample);
+
+        utterance.voice = voice;
+        utterance.lang = voice.lang;
+
+        const settings = getSettings();
+        utterance.rate = Number(settings.voiceRate ?? 0.95);
+        utterance.pitch = Number(settings.voicePitch ?? 1.10);
+        utterance.volume = Number(settings.voiceVolume ?? 1);
+
+        utterance.onstart = () =>
+            showStatus(`Playing: ${voice.name}`);
+
+        utterance.onend = () =>
+            showStatus(`Preview finished: ${voice.name}`);
+
+        utterance.onerror = () =>
+            showStatus("Could not play this voice.");
+
+        synth.speak(utterance);
+    }
+
+    function stopPreview() {
+        synth?.cancel();
+        setAnimation(null);
+        showStatus("Voice preview stopped.");
+    }
+
+    function renderPreviewButtons() {
+        const selector = document.getElementById("stVoiceSelect");
+        if (!selector) return;
+
+        let preview = document.getElementById("stVoicePreview");
+
+        if (!preview) {
+            preview = document.createElement("div");
+            preview.id = "stVoicePreview";
+            selector.closest(".st-control")?.appendChild(preview);
+        }
+
+        preview.innerHTML = `
+            <button type="button" id="stPreviewSelected">
+                ▶ Preview Selected Voice
+            </button>
+
+            <button type="button" id="stStopVoice">
+                ■ Stop
+            </button>
+
+            <p id="stVoiceStatus" aria-live="polite">
+                ${voices.length} installed voices detected.
+            </p>
+        `;
+
+        document.getElementById("stPreviewSelected")
+            ?.addEventListener("click", previewSelected);
+
+        document.getElementById("stStopVoice")
+            ?.addEventListener("click", stopPreview);
+    }
+
+    // Capture the existing speech function before replacing it.
+    originalSpeakText =
+        typeof window.speakText === "function"
+            ? window.speakText.bind(window)
+            : null;
+
+    // All existing calls to speakText() now use the active character's voice.
+    window.speakText = speakCharacterText;
+
+    // Listening animation events from the microphone system.
+    window.addEventListener("aethra:characterListeningStart", () => {
+        setAnimation("listening");
+    });
+
+    window.addEventListener("aethra:characterListeningEnd", () => {
+        setAnimation(null);
+    });
+
+    // Brief visual transition when the active character changes.
+    window.addEventListener("aethra:characterChanged", () => {
+        setAnimation("switching");
+
+        window.setTimeout(() => {
+            setAnimation(null);
+        }, 450);
+    });
+
+    window.AethraVoiceLibrary = {
+        refresh: loadVoices,
+        preview: previewSelected,
+        stop: stopPreview,
+        getVoices: () => [...voices],
+        getCharacterVoice,
+        speak: speakCharacterText,
+        setAnimation
+    };
+
+    if (synth) {
+        synth.addEventListener("voiceschanged", loadVoices);
+
+        if (document.readyState === "loading") {
+            document.addEventListener("DOMContentLoaded", loadVoices);
+        } else {
+            loadVoices();
+        }
+    }
+})();
+
+

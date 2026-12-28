@@ -1,0 +1,309 @@
+
+/* =====================================================
+   AETHRA THEME 5
+   CYBERNETIC BLUE — FUTURISTIC GLASS INTERFACE
+   ===================================================== */
+
+body[data-aethra-theme="cosmic"] {
+
+    --aethra-bg: #030914;
+    --aethra-bg-secondary: #071629;
+
+    --aethra-primary: #00cfff;
+    --aethra-primary-light: #a8efff;
+    --aethra-secondary: #398dff;
+
+    --aethra-accent: #00e5ff;
+    --aethra-text: #e9f8ff;
+    --aethra-text-muted: #8daec4;
+
+    --aethra-glass-opacity: 0.22;
+    --aethra-glow-strength: 0.85;
+
+    --aethra-panel-bg: rgba(9, 45, 75, 0.42);
+    --aethra-panel-border: rgba(0, 195, 255, 0.30);
+    --aethra-panel-shadow:
+        0 8px 35px rgba(0, 140, 255, 0.13),
+        inset 0 1px 0 rgba(155, 230, 255, 0.10);
+
+    background:
+        radial-gradient(
+            ellipse at 15% 15%,
+            rgba(0, 155, 255, 0.19),
+            transparent 42%
+        ),
+        radial-gradient(
+            ellipse at 85% 80%,
+            rgba(0, 225, 255, 0.12),
+            transparent 40%
+        ),
+        linear-gradient(
+            135deg,
+            #020713 0%,
+            #06172c 50%,
+            #031020 100%
+        );
+
+    color: var(--aethra-text);
+}
+
+
+/* =====================================================
+   GLASS PANELS
+   ===================================================== */
+
+body[data-aethra-theme="cosmic"] .glass-panel,
+body[data-aethra-theme="cosmic"] .panel,
+body[data-aethra-theme="cosmic"] .modal-content,
+body[data-aethra-theme="cosmic"] .settings-panel,
+body[data-aethra-theme="cosmic"] .dimension-card,
+body[data-aethra-theme="cosmic"] .productivity-panel,
+body[data-aethra-theme="cosmic"] .recents-panel {
+
+    background: rgba(7, 34, 60, 0.48);
+
+    border: 1px solid rgba(0, 195, 255, 0.28);
+
+    box-shadow:
+        0 8px 35px rgba(0, 130, 255, 0.12),
+        inset 0 1px 0 rgba(160, 235, 255, 0.09);
+
+    backdrop-filter: blur(24px) saturate(150%);
+    -webkit-backdrop-filter: blur(24px) saturate(150%);
+
+    border-radius: 18px;
+}
+
+
+/* =====================================================
+   GLASS PANEL HOVER
+   ===================================================== */
+
+body[data-aethra-theme="cosmic"] .glass-panel:hover,
+body[data-aethra-theme="cosmic"] .panel:hover,
+body[data-aethra-theme="cosmic"] .dimension-card:hover {
+
+    border-color: rgba(0, 220, 255, 0.55);
+
+    box-shadow:
+        0 0 22px rgba(0, 190, 255, 0.13),
+        inset 0 0 18px rgba(0, 180, 255, 0.05);
+}
+
+
+/* =====================================================
+   INPUTS
+   ===================================================== */
+
+body[data-aethra-theme="cosmic"] input,
+body[data-aethra-theme="cosmic"] textarea,
+body[data-aethra-theme="cosmic"] select {
+
+    background: rgba(3, 19, 38, 0.78);
+
+    color: #e9f8ff;
+
+    border: 1px solid rgba(0, 195, 255, 0.30);
+
+    border-radius: 11px;
+}
+
+body[data-aethra-theme="cosmic"] input:focus,
+body[data-aethra-theme="cosmic"] textarea:focus,
+body[data-aethra-theme="cosmic"] select:focus {
+
+    outline: none;
+
+    border-color: #00dfff;
+
+    box-shadow: 0 0 16px rgba(0, 205, 255, 0.22);
+}
+
+
+/* =====================================================
+   BUTTONS
+   ===================================================== */
+
+body[data-aethra-theme="cosmic"] button {
+
+    color: #eafaff;
+
+    border-color: rgba(0, 195, 255, 0.32);
+}
+
+body[data-aethra-theme="cosmic"] button:hover {
+
+    border-color: #00dfff;
+
+    box-shadow:
+        0 0 18px rgba(0, 205, 255, 0.25);
+}
+
+
+/* =====================================================
+   HEADINGS
+   ===================================================== */
+
+body[data-aethra-theme="cosmic"] h1,
+body[data-aethra-theme="cosmic"] h2,
+body[data-aethra-theme="cosmic"] h3 {
+
+    color: #a9efff;
+
+    text-shadow: 0 0 12px rgba(0, 195, 255, 0.18);
+}
+
+body[data-aethra-theme="cosmic"] .accent,
+body[data-aethra-theme="cosmic"] .highlight {
+
+    color: #00dfff;
+}
+
+
+/* =====================================================
+   SCROLLBARS
+   ===================================================== */
+
+body[data-aethra-theme="cosmic"] * {
+
+    scrollbar-color: #168bbd rgba(3, 17, 34, 0.65);
+}
+
+
+/* =====================================================
+   SELECTION
+   ===================================================== */
+
+body[data-aethra-theme="cosmic"] ::selection {
+
+    background: rgba(0, 195, 255, 0.32);
+    color: #ffffff;
+}
+
+
+/* =====================================================
+   TRANSITIONS
+   ===================================================== */
+
+body[data-aethra-theme="cosmic"],
+body[data-aethra-theme="cosmic"] * {
+
+    transition:
+        background-color 0.25s ease,
+        border-color 0.25s ease,
+        box-shadow 0.25s ease,
+        color 0.25s ease;
+}
+
+
+
+
+
+
+/* =====================================================
+   CYBERNETIC BLUE — COMPLETE PURPLE REMOVAL
+   ===================================================== */
+
+/* Main branding */
+body[data-aethra-theme="cosmic"] .brand-mark,
+body[data-aethra-theme="cosmic"] .dimension-kicker,
+body[data-aethra-theme="cosmic"] .portal-enter {
+    color: #00dfff !important;
+    border-color: rgba(0, 210, 255, 0.55) !important;
+    text-shadow: 0 0 12px rgba(0, 195, 255, 0.45) !important;
+}
+
+/* AETHRA orb */
+body[data-aethra-theme="cosmic"] .orb {
+    background: radial-gradient(
+        circle at 35% 28%,
+        #e8fcff 0%,
+        #55dcff 22%,
+        #087ecb 48%,
+        #07345e 72%,
+        #031426 100%
+    ) !important;
+    box-shadow: 0 0 35px rgba(0, 195, 255, 0.55),
+                0 0 75px rgba(0, 120, 255, 0.25) !important;
+}
+
+body[data-aethra-theme="cosmic"] .orb-ring {
+    border-color: rgba(0, 210, 255, 0.42) !important;
+    box-shadow: 0 0 18px rgba(0, 195, 255, 0.20) !important;
+}
+
+body[data-aethra-theme="cosmic"] .orb-spark,
+body[data-aethra-theme="cosmic"] .more-spark {
+    background: #a8efff !important;
+    box-shadow: 0 0 12px #00cfff !important;
+}
+
+/* Glass buttons */
+body[data-aethra-theme="cosmic"] .glass-btn,
+body[data-aethra-theme="cosmic"] .workspace-secondary {
+    color: #e9f8ff !important;
+    background: rgba(5, 35, 62, 0.78) !important;
+    border-color: rgba(0, 195, 255, 0.35) !important;
+    box-shadow: 0 0 12px rgba(0, 150, 255, 0.10) !important;
+}
+
+body[data-aethra-theme="cosmic"] .send-btn,
+body[data-aethra-theme="cosmic"] .workspace-primary {
+    background: linear-gradient(
+        125deg,
+        #087ecb,
+        #00cfff,
+        #398dff
+    ) !important;
+    color: #ffffff !important;
+    border-color: #69eaff !important;
+    box-shadow: 0 0 18px rgba(0, 195, 255, 0.28) !important;
+}
+
+/* User chat messages */
+body[data-aethra-theme="cosmic"] .message.user {
+    background: linear-gradient(
+        135deg,
+        rgba(0, 135, 210, 0.85),
+        rgba(5, 35, 62, 0.88)
+    ) !important;
+    border-color: rgba(0, 205, 255, 0.38) !important;
+    color: #f1fbff !important;
+}
+
+/* Workspace tabs */
+body[data-aethra-theme="cosmic"] .workspace-tab {
+    background: rgba(5, 30, 52, 0.75) !important;
+    border-color: rgba(0, 175, 235, 0.24) !important;
+}
+
+body[data-aethra-theme="cosmic"] .workspace-tab.active {
+    border-color: #00cfff !important;
+    color: #a8efff !important;
+    box-shadow: 0 0 14px rgba(0, 195, 255, 0.20) !important;
+}
+
+/* Workspace and Recents panels */
+body[data-aethra-theme="cosmic"] .recents-panel,
+body[data-aethra-theme="cosmic"] .settings-panel,
+body[data-aethra-theme="cosmic"] .productivity-panel {
+    background: rgba(4, 24, 44, 0.94) !important;
+    border-color: rgba(0, 195, 255, 0.32) !important;
+}
+
+/* General interactive hover */
+body[data-aethra-theme="cosmic"] button:hover,
+body[data-aethra-theme="cosmic"] .workspace-secondary:hover,
+body[data-aethra-theme="cosmic"] .glass-btn:hover {
+    border-color: #00dfff !important;
+    box-shadow: 0 0 18px rgba(0, 195, 255, 0.30) !important;
+}
+
+/* Theme-specific text selection */
+body[data-aethra-theme="cosmic"] ::selection {
+    background: rgba(0, 195, 255, 0.40) !important;
+    color: #ffffff !important;
+}
+
+
+

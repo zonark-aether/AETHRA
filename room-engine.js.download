@@ -1,0 +1,1291 @@
+"use strict";
+
+(() => {
+    const CONFIG = {
+        movementSpeed: 3.0,
+        interactionDistance: 2.2,
+        boundaryMargin: 0.35
+    };
+
+    const ROOMS = {
+
+        // ================================================
+        // PRIVATE HEADQUARTERS
+        // ================================================
+
+        privateOffice: {
+            id: "privateOffice",
+            name: "Main Office",
+            description: "Your private headquarters and Fantasy World arrival point.",
+            width: 12,
+            depth: 10,
+            connections: {
+                officeCorridor: {
+                    label: "Office Door",
+                    x: 0,
+                    z: -5
+                }
+            }
+        },
+
+        officeCorridor: {
+            id: "officeCorridor",
+            name: "Upper Floor Corridor",
+            description: "The upper-floor gallery connecting your private rooms and Guest Room Two.",
+            width: 20,
+            depth: 8,
+            connections: {
+                privateOffice: { label: "Main Office", x: 0, z: 4 },
+                privateBedroom: { label: "Bedroom", x: -7, z: -4 },
+                privateBathroom: { label: "Private Bathroom", x: -3, z: -4 },
+                personalLibrary: { label: "Personal Library", x: 3, z: -4 },
+                collectionRoom: { label: "Collection Room", x: 7, z: -4 },
+                guestRoom2: { label: "Guest Room 2", x: -8, z: 0 },
+                staircase: { label: "Grand Staircase", x: 0, z: 0 }
+            }
+        },
+
+        // ================================================
+        // PRIVATE ROOMS
+        // ================================================
+
+        privateBedroom: {
+            id: "privateBedroom",
+            name: "Private Bedroom",
+            description: "Your private bedroom with a concealed fireplace passage.",
+            width: 10,
+            depth: 9,
+            connections: {
+                officeCorridor: {
+                    label: "Corridor",
+                    x: 0,
+                    z: 4.5
+                }
+            }
+        },
+
+        privateBathroom: {
+            id: "privateBathroom",
+            name: "Private Bathroom",
+            description: "Your private bathroom.",
+            width: 9,
+            depth: 9,
+            connections: {
+                officeCorridor: {
+                    label: "Corridor",
+                    x: 0,
+                    z: 4.5
+                }
+            }
+        },
+
+        personalLibrary: {
+            id: "personalLibrary",
+            name: "Personal Library",
+            description: "Your private library and reading room.",
+            width: 12,
+            depth: 10,
+            connections: {
+                officeCorridor: {
+                    label: "Corridor",
+                    x: 0,
+                    z: 5
+                }
+            }
+        },
+
+        collectionRoom: {
+            id: "collectionRoom",
+            name: "Collection Room",
+            description: "Your private gallery of collections and artefacts.",
+            width: 12,
+            depth: 10,
+            connections: {
+                officeCorridor: {
+                    label: "Corridor",
+                    x: 0,
+                    z: 5
+                }
+            }
+        },
+
+        // ================================================
+        // BASEMENT TREASURY
+        // ================================================
+
+        treasuryRoom: {
+            id: "treasuryRoom",
+            name: "Treasury",
+            description: "Your concealed underground private Treasury.",
+            width: 12,
+            depth: 10,
+            connections: {
+                privateBedroom: {
+                    label: "Hidden Stairway to Bedroom",
+                    x: 0,
+                    z: 4.5
+                }
+            }
+        },
+
+        // ================================================
+        // STAIRCASE
+        // ================================================
+
+        staircase: {
+            id: "staircase",
+            name: "Grand Staircase",
+            description: "The grand staircase connecting both mansion floors.",
+            width: 8,
+            depth: 12,
+            connections: {
+                officeCorridor: {
+                    label: "Upper Floor",
+                    x: 0,
+                    z: 6
+                },
+                mainHall: {
+                    label: "Ground Floor",
+                    x: 0,
+                    z: -6
+                }
+            }
+        },
+
+        // ================================================
+        // GROUND FLOOR — MAIN HALL
+        // ================================================
+
+        mainHall: {
+            id: "mainHall",
+            name: "Main Hall",
+            description: "The central mansion hall connecting the ground-floor rooms, Anime Collection Hall and Indoor Royal Garden.",
+            width: 18,
+            depth: 14,
+            connections: {
+                staircase: {
+                    label: "Grand Staircase",
+                    x: 0,
+                    z: 7
+                },
+
+                kitchen: {
+                    label: "Kitchen",
+                    x: -7,
+                    z: -2
+                },
+
+                guestRoom1: {
+                    label: "Guest Room 1",
+                    x: -7,
+                    z: -5
+                },
+
+                diningRoom: {
+                    label: "Dining Room",
+                    x: 7,
+                    z: -2
+                },
+
+                indoorPool: {
+                    label: "Indoor Swimming Pool",
+                    x: -7,
+                    z: 5
+                },
+
+                storageRoom: {
+                    label: "Storage Room",
+                    x: 7,
+                    z: 5
+                },
+
+                mainEntrance: {
+                    label: "Main Entrance",
+                    x: 0,
+                    z: -7
+                },
+
+                indoorGarden: {
+                    label: "Indoor Royal Garden — Back Door",
+                    x: 0,
+                    z: 5.5
+                },
+
+                animeCollectionHall: {
+                    label: "Anime Collection Hall",
+                    x: 8.5,
+                    z: 1
+                }
+            }
+        },
+
+        // ================================================
+        // INDOOR ROYAL GARDEN
+        // ================================================
+
+        indoorGarden: {
+            id: "indoorGarden",
+            name: "Indoor Royal Garden",
+            description: "A royal indoor conservatory with a glass ceiling, plants, flowers, fountain, parrots, rabbits and cats.",
+            width: 24,
+            depth: 20,
+            connections: {
+                mainHall: {
+                    label: "Main Hall — Back Door",
+                    x: 0,
+                    z: -9.5
+                },
+
+                mansionBack: {
+                    label: "Rear Grounds and Training Dojo",
+                    x: 0,
+                    z: 9.5
+                }
+            }
+        },
+
+        // ================================================
+        // ANIME COLLECTION HALL — CENTRAL GALLERY
+        // ================================================
+
+        animeCollectionHall: {
+            id: "animeCollectionHall",
+            name: "Anime Collection Hall",
+            description: "The grand central gallery displaying your collection of 91 character entries across 21 anime series.",
+            width: 22,
+            depth: 18,
+            connections: {
+                mainHall: {
+                    label: "Main Hall",
+                    x: 0,
+                    z: 8.5
+                },
+
+                animeCollectionLeftWing: {
+                    label: "Left Exhibition Wing",
+                    x: -10.5,
+                    z: 0
+                },
+
+                animeCollectionRightWing: {
+                    label: "Right Exhibition Wing",
+                    x: 10.5,
+                    z: 0
+                },
+
+                animeCollectionRearWing: {
+                    label: "Rear Exhibition Wing",
+                    x: 0,
+                    z: -8.5
+                }
+            }
+        },
+
+        // ================================================
+        // ANIME COLLECTION — LEFT WING
+        // ================================================
+
+        animeCollectionLeftWing: {
+            id: "animeCollectionLeftWing",
+            name: "Anime Collection — Left Wing",
+            description: "The left exhibition wing containing seven dedicated anime exhibition bays.",
+            width: 32,
+            depth: 18,
+            connections: {
+                animeCollectionHall: {
+                    label: "Central Gallery",
+                    x: 10.5,
+                    z: 0
+                }
+            }
+        },
+
+        // ================================================
+        // ANIME COLLECTION — RIGHT WING
+        // ================================================
+
+        animeCollectionRightWing: {
+            id: "animeCollectionRightWing",
+            name: "Anime Collection — Right Wing",
+            description: "The right exhibition wing containing seven dedicated anime exhibition bays.",
+            width: 32,
+            depth: 18,
+            connections: {
+                animeCollectionHall: {
+                    label: "Central Gallery",
+                    x: -10.5,
+                    z: 0
+                }
+            }
+        },
+
+        // ================================================
+        // ANIME COLLECTION — REAR WING
+        // ================================================
+
+        animeCollectionRearWing: {
+            id: "animeCollectionRearWing",
+            name: "Anime Collection — Rear Wing",
+            description: "The rear exhibition wing containing seven dedicated anime exhibition bays.",
+            width: 42,
+            depth: 18,
+            connections: {
+                animeCollectionHall: {
+                    label: "Central Gallery",
+                    x: 0,
+                    z: 8.5
+                }
+            }
+        },
+
+        // ================================================
+        // GROUND FLOOR ROOMS
+        // ================================================
+
+        kitchen: {
+            id: "kitchen",
+            name: "Kitchen",
+            description: "The mansion kitchen.",
+            width: 12,
+            depth: 10,
+            connections: {
+                mainHall: {
+                    label: "Main Hall",
+                    x: 0,
+                    z: 5
+                }
+            }
+        },
+
+        diningRoom: {
+            id: "diningRoom",
+            name: "Dining Room",
+            description: "The elegant mansion dining room.",
+            width: 14,
+            depth: 10,
+            connections: {
+                mainHall: {
+                    label: "Main Hall",
+                    x: 0,
+                    z: 5
+                }
+            }
+        },
+
+        storageRoom: {
+            id: "storageRoom",
+            name: "Storage Room",
+            description: "The organized ground-floor household storage room.",
+            width: 12,
+            depth: 10,
+            connections: {
+                mainHall: {
+                    label: "Main Hall",
+                    x: 0,
+                    z: 5
+                }
+            }
+        },
+
+        // ================================================
+        // MAIN ENTRANCE + LAUNDRY ROOM
+        // ================================================
+
+        mainEntrance: {
+            id: "mainEntrance",
+            name: "Main Entrance",
+            description: "The grand entrance hall with enormous double doors, the Laundry Room and Staff Rest Room entrances.",
+            width: 18,
+            depth: 10,
+            connections: {
+                mainHall: {
+                    label: "Main Hall",
+                    x: 0,
+                    z: 4.5
+                },
+
+                mansionExterior: {
+                    label: "Front Grounds",
+                    x: 0,
+                    z: -4.5
+                },
+
+                staffRestRoom: {
+                    label: "Staff Rest Room",
+                    x: -7,
+                    z: 0
+                },
+
+                laundryRoom: {
+                    label: "Laundry and Linen Room",
+                    x: 7,
+                    z: 0
+                }
+            }
+        },
+
+        laundryRoom: {
+            id: "laundryRoom",
+            name: "Laundry and Linen Room",
+            description: "The household laundry room with washing machines, dryers, folding and ironing counters, a laundry sink, linen cabinets and a maid working at the counter.",
+            width: 12,
+            depth: 10,
+            connections: {
+                mainEntrance: {
+                    label: "Main Entrance",
+                    x: 0,
+                    z: 5
+                }
+            }
+        },
+
+        // ================================================
+        // GUEST ROOM ONE + ATTACHED BATHROOM
+        // ================================================
+
+        guestRoom1: {
+            id: "guestRoom1",
+            name: "Guest Bedroom One",
+            description: "The ground-floor guest bedroom, positioned on the same side of the Main Hall as the Kitchen, with an attached private bathroom.",
+            width: 10,
+            depth: 9,
+            connections: {
+                mainHall: {
+                    label: "Main Hall",
+                    x: 0,
+                    z: 4.5
+                },
+
+                guestRoom1Bathroom: {
+                    label: "Guest Bathroom 1",
+                    x: 0,
+                    z: -4.5
+                }
+            }
+        },
+
+        guestRoom1Bathroom: {
+            id: "guestRoom1Bathroom",
+            name: "Guest Bathroom One",
+            description: "The private attached bathroom for Guest Bedroom One, with a toilet, vanity mirror and sink, and a separate shower.",
+            width: 10,
+            depth: 9,
+            connections: {
+                guestRoom1: {
+                    label: "Guest Bedroom 1",
+                    x: 0,
+                    z: 4.5
+                }
+            }
+        },
+
+        // ================================================
+        // GUEST ROOM TWO + ATTACHED BATHROOM
+        // ================================================
+
+        guestRoom2: {
+            id: "guestRoom2",
+            name: "Guest Bedroom Two",
+            description: "The first-floor guest bedroom on the left side of the Upper Floor Corridor, with an attached private bathroom.",
+            width: 10,
+            depth: 9,
+            connections: {
+                officeCorridor: {
+                    label: "Upper Corridor",
+                    x: 0,
+                    z: 4.5
+                },
+
+                guestRoom2Bathroom: {
+                    label: "Guest Bathroom 2",
+                    x: 0,
+                    z: -4.5
+                }
+            }
+        },
+
+        guestRoom2Bathroom: {
+            id: "guestRoom2Bathroom",
+            name: "Guest Bathroom Two",
+            description: "The private attached bathroom for Guest Bedroom Two, with a toilet, vanity mirror and sink, and a separate shower.",
+            width: 10,
+            depth: 9,
+            connections: {
+                guestRoom2: {
+                    label: "Guest Bedroom 2",
+                    x: 0,
+                    z: 4.5
+                }
+            }
+        },
+
+        // ================================================
+        // STAFF REST ROOM + ATTACHED STAFF BATHROOM
+        // ================================================
+
+        staffRestRoom: {
+            id: "staffRestRoom",
+            name: "Staff Rest Room",
+            description: "A comfortable private resting lounge for the mansion's maids and servants, with an attached staff bathroom.",
+            width: 12,
+            depth: 10,
+            connections: {
+                mainEntrance: {
+                    label: "Main Entrance",
+                    x: 0,
+                    z: 5
+                },
+
+                staffRestBathroom: {
+                    label: "Staff Bathroom",
+                    x: 0,
+                    z: -5
+                }
+            }
+        },
+
+        staffRestBathroom: {
+            id: "staffRestBathroom",
+            name: "Staff Bathroom",
+            description: "A compact shared staff bathroom with two enclosed private toilet cubicles, a shared vanity and mirror, and a separate shower enclosure.",
+            width: 12,
+            depth: 10,
+            connections: {
+                staffRestRoom: {
+                    label: "Staff Rest Room",
+                    x: 0,
+                    z: 5
+                }
+            }
+        },
+
+        // ================================================
+        // RECREATION
+        // ================================================
+
+        indoorPool: {
+            id: "indoorPool",
+            name: "Indoor Heated Swimming Pool",
+            description: "Your private indoor swimming pool.",
+            width: 18,
+            depth: 14,
+            connections: {
+                mainHall: {
+                    label: "Main Hall",
+                    x: 0,
+                    z: 7
+                }
+            }
+        },
+
+        // ================================================
+        // EXTERIOR — FRONT GROUNDS
+        // ================================================
+
+        mansionExterior: {
+            id: "mansionExterior",
+            name: "Mansion Front Grounds",
+            description: "The front grounds of your mansion.",
+            width: 30,
+            depth: 30,
+            connections: {
+                mainEntrance: {
+                    label: "Main Entrance",
+                    x: 0,
+                    z: 14.2
+                },
+
+                mansionLeft: {
+                    label: "Left Grounds",
+                    x: -14.2,
+                    z: 0
+                },
+
+                mansionRight: {
+                    label: "Royal Stables — Right Grounds",
+                    x: 14.2,
+                    z: 0
+                },
+
+                mansionBack: {
+                    label: "Rear Grounds",
+                    x: 0,
+                    z: -14.2
+                }
+            }
+        },
+
+        // ================================================
+        // EXTERIOR — LEFT GROUNDS
+        // ================================================
+
+        mansionLeft: {
+            id: "mansionLeft",
+            name: "Left Grounds",
+            description: "The medieval fantasy village playground.",
+            width: 30,
+            depth: 30,
+            connections: {
+                mansionExterior: {
+                    label: "Front Grounds",
+                    x: 14.2,
+                    z: 0
+                },
+
+                mansionRight: {
+                    label: "Right Grounds — Royal Stables",
+                    x: 0,
+                    z: -14.2
+                },
+
+                mansionBack: {
+                    label: "Rear Grounds",
+                    x: 0,
+                    z: 10.5
+                }
+            }
+        },
+
+        // ================================================
+        // EXTERIOR — RIGHT GROUNDS
+        // ================================================
+
+        mansionRight: {
+            id: "mansionRight",
+            name: "Royal Horse Stables",
+            description: "The royal stables and carriage area.",
+            width: 30,
+            depth: 30,
+            connections: {
+                mansionExterior: {
+                    label: "Front Grounds",
+                    x: -14.2,
+                    z: 0
+                },
+
+                mansionLeft: {
+                    label: "Left Grounds",
+                    x: 0,
+                    z: -14.2
+                },
+
+                mansionBack: {
+                    label: "Rear Grounds",
+                    x: 0,
+                    z: 14.2
+                }
+            }
+        },
+
+        // ================================================
+        // EXTERIOR — REAR GROUNDS
+        // ================================================
+
+        mansionBack: {
+            id: "mansionBack",
+            name: "Rear Grounds and Training Dojo",
+            description: "The rear grounds and private training dojo, accessible through the Indoor Royal Garden or the outdoor grounds.",
+            width: 30,
+            depth: 30,
+            connections: {
+                indoorGarden: {
+                    label: "Indoor Royal Garden",
+                    x: 0,
+                    z: -14.2
+                },
+
+                mansionExterior: {
+                    label: "Front Grounds",
+                    x: 0,
+                    z: 14.2
+                },
+
+                mansionLeft: {
+                    label: "Left Grounds",
+                    x: -14.2,
+                    z: 0
+                },
+
+                mansionRight: {
+                    label: "Right Grounds — Royal Stables",
+                    x: 14.2,
+                    z: 0
+                }
+            }
+        }
+    };
+
+    // ================================================
+    // HIDDEN FIREPLACE PASSAGE
+    // ================================================
+
+    const SECRET_PASSAGES = {
+        bedroomTreasury: {
+            id: "bedroomTreasury",
+            room: "privateBedroom",
+            destination: "treasuryRoom",
+            label: "Hidden Treasury Passage",
+            x: 1.6,
+            z: 0.45,
+            interactionDistance: 2.2
+        }
+    };
+
+    // ================================================
+    // AETHRA RETURN PORTAL
+    // ================================================
+
+    const PORTALS = {
+        returnToAethra: {
+            id: "returnToAethra",
+            room: "privateOffice",
+            label: "Return to AETHRA",
+            description: "The magical portal behind your main desk."
+        }
+    };
+
+    // ================================================
+    // PLAYER STATE + PERSISTENCE
+    // ================================================
+
+    const SAVE_KEY = "aethra_fantasy_world_state_v1";
+    const SAVE_INTERVAL = 500;
+
+    function clampPosition(value, dimension) {
+        return Math.max(
+            -dimension / 2 + CONFIG.boundaryMargin,
+            Math.min(
+                dimension / 2 - CONFIG.boundaryMargin,
+                value
+            )
+        );
+    }
+
+    function loadSavedState() {
+        try {
+            const raw = localStorage.getItem(SAVE_KEY);
+            if (!raw) return null;
+
+            const saved = JSON.parse(raw);
+
+            if (
+                !saved ||
+                !ROOMS[saved.currentRoom] ||
+                !saved.player ||
+                !Number.isFinite(saved.player.x) ||
+                !Number.isFinite(saved.player.z) ||
+                !Number.isFinite(saved.player.rotation)
+            ) {
+                return null;
+            }
+
+            const room = ROOMS[saved.currentRoom];
+
+            return {
+                currentRoom: saved.currentRoom,
+                player: {
+                    x: clampPosition(saved.player.x, room.width),
+                    z: clampPosition(saved.player.z, room.depth),
+                    rotation: saved.player.rotation
+                }
+            };
+
+        } catch (error) {
+            console.warn(
+                "[AETHRA Room Engine] Could not restore saved location:",
+                error
+            );
+
+            return null;
+        }
+    }
+
+    const restoredState = loadSavedState();
+
+    let lastSaveTime = 0;
+
+    const state = {
+        currentRoom: restoredState?.currentRoom || "privateOffice",
+
+        player: {
+            x: restoredState?.player.x ?? 0,
+            z: restoredState?.player.z ?? 0,
+            rotation: restoredState?.player.rotation ?? 0
+        },
+
+        keys: {
+            forward: false,
+            backward: false,
+            left: false,
+            right: false
+        },
+
+        movementEnabled: true
+    };
+
+    const listeners = new Map();
+
+    function saveState(force = false) {
+        const now = Date.now();
+
+        if (
+            !force &&
+            now - lastSaveTime < SAVE_INTERVAL
+        ) {
+            return;
+        }
+
+        try {
+            localStorage.setItem(
+                SAVE_KEY,
+                JSON.stringify({
+                    version: 1,
+                    currentRoom: state.currentRoom,
+                    player: { ...state.player },
+                    savedAt: now
+                })
+            );
+
+            lastSaveTime = now;
+
+        } catch (error) {
+            console.warn(
+                "[AETHRA Room Engine] Could not save location:",
+                error
+            );
+        }
+    }
+
+    window.addEventListener("pagehide", () => {
+        saveState(true);
+    });
+
+    document.addEventListener("visibilitychange", () => {
+        if (document.hidden) {
+            saveState(true);
+        }
+    });
+
+    // ================================================
+    // EVENTS
+    // ================================================
+
+    function emit(eventName, detail = {}) {
+        const callbacks = listeners.get(eventName);
+        if (!callbacks) return;
+
+        callbacks.forEach(callback => {
+            try {
+                callback(detail);
+            } catch (error) {
+                console.error(
+                    "[AETHRA Room Engine] Event error:",
+                    error
+                );
+            }
+        });
+    }
+
+    function on(eventName, callback) {
+        if (typeof callback !== "function") {
+            return () => {};
+        }
+
+        if (!listeners.has(eventName)) {
+            listeners.set(eventName, new Set());
+        }
+
+        listeners.get(eventName).add(callback);
+
+        return () => {
+            listeners.get(eventName)?.delete(callback);
+        };
+    }
+
+    // ================================================
+    // ROOM INFORMATION
+    // ================================================
+
+    function getCurrentRoom() {
+        return ROOMS[state.currentRoom] || null;
+    }
+
+    function getRoom(roomId) {
+        return ROOMS[roomId] || null;
+    }
+
+    function getAllRooms() {
+        return { ...ROOMS };
+    }
+
+    function getCurrentRoomId() {
+        return state.currentRoom;
+    }
+
+    function getPlayerState() {
+        return { ...state.player };
+    }
+
+    // ================================================
+    // PLAYER CONTROLS
+    // ================================================
+
+    function setMovementEnabled(enabled) {
+        state.movementEnabled = Boolean(enabled);
+
+        if (!state.movementEnabled) {
+            stopMovement();
+        }
+    }
+
+    function setKey(key, pressed) {
+        if (!(key in state.keys)) return;
+
+        state.keys[key] = Boolean(pressed);
+
+        if (
+            !pressed &&
+            !Object.values(state.keys).some(Boolean)
+        ) {
+            saveState(true);
+        }
+    }
+
+    function stopMovement() {
+        Object.keys(state.keys).forEach(key => {
+            state.keys[key] = false;
+        });
+
+        saveState(true);
+    }
+
+    function setRotation(rotation) {
+        if (!Number.isFinite(rotation)) return;
+
+        state.player.rotation = rotation;
+        saveState();
+    }
+
+    function setPlayerPosition(x, z) {
+        if (
+            !Number.isFinite(x) ||
+            !Number.isFinite(z)
+        ) {
+            return false;
+        }
+
+        const room = getCurrentRoom();
+        if (!room) return false;
+
+        state.player.x = clampPosition(x, room.width);
+        state.player.z = clampPosition(z, room.depth);
+
+        emit("playerMoved", getPlayerState());
+        saveState();
+
+        return true;
+    }
+
+    // ================================================
+    // MOVEMENT UPDATE
+    // ================================================
+
+    function update(deltaTime) {
+        if (!state.movementEnabled) return;
+
+        const room = getCurrentRoom();
+        if (!room) return;
+
+        const dt = Math.min(
+            Math.max(Number(deltaTime) || 0, 0),
+            0.05
+        );
+
+        let forward = 0;
+        let sideways = 0;
+
+        if (state.keys.forward) forward += 1;
+        if (state.keys.backward) forward -= 1;
+        if (state.keys.right) sideways += 1;
+        if (state.keys.left) sideways -= 1;
+
+        if (forward === 0 && sideways === 0) return;
+
+        const length = Math.hypot(forward, sideways);
+
+        forward /= length;
+        sideways /= length;
+
+        const speed = CONFIG.movementSpeed * dt;
+        const angle = state.player.rotation;
+
+        const moveX =
+            Math.sin(angle) * forward +
+            Math.cos(angle) * sideways;
+
+        const moveZ =
+            -Math.cos(angle) * forward +
+            Math.sin(angle) * sideways;
+
+        setPlayerPosition(
+            state.player.x + moveX * speed,
+            state.player.z + moveZ * speed
+        );
+    }
+
+    // ================================================
+    // NORMAL DOOR NAVIGATION
+    // ================================================
+
+    function getAvailableDoors() {
+        const room = getCurrentRoom();
+        if (!room) return [];
+
+        return Object.entries(room.connections).map(
+            ([destination, door]) => ({
+                destination,
+                label: door.label,
+                x: door.x,
+                z: door.z
+            })
+        );
+    }
+
+    function interactWithDoor(destination) {
+        const room = getCurrentRoom();
+
+        if (
+            !room ||
+            !room.connections[destination]
+        ) {
+            return false;
+        }
+
+        const door = room.connections[destination];
+
+        const distance = Math.hypot(
+            state.player.x - door.x,
+            state.player.z - door.z
+        );
+
+        if (distance > CONFIG.interactionDistance) {
+            emit("interactionTooFar", {
+                destination,
+                distance
+            });
+
+            return false;
+        }
+
+        return changeRoom(destination);
+    }
+
+    // ================================================
+    // ROOM TRANSITIONS
+    // ================================================
+
+    function changeRoom(destination) {
+        const nextRoom = getRoom(destination);
+        if (!nextRoom) return false;
+
+        const previousRoom = state.currentRoom;
+
+        state.movementEnabled = false;
+        stopMovement();
+
+        emit("roomChanging", {
+            from: previousRoom,
+            to: destination
+        });
+
+        state.currentRoom = destination;
+
+        const returnDoor = nextRoom.connections[previousRoom];
+
+        if (returnDoor) {
+            const offset = 1.1;
+
+            state.player.x = returnDoor.x;
+
+            state.player.z =
+                returnDoor.z > 0
+                    ? returnDoor.z - offset
+                    : returnDoor.z + offset;
+
+        } else {
+            state.player.x = 0;
+            state.player.z = 0;
+        }
+
+        emit("roomChanged", {
+            previousRoom,
+            currentRoom: destination,
+            room: nextRoom,
+            player: getPlayerState()
+        });
+
+        saveState(true);
+        state.movementEnabled = true;
+
+        return true;
+    }
+
+    // ================================================
+    // HIDDEN FIREPLACE PASSAGE
+    // ================================================
+
+    function getAvailableSecretPassages() {
+        if (state.currentRoom !== "privateBedroom") {
+            return [];
+        }
+
+        return Object.values(SECRET_PASSAGES)
+            .filter(passage => passage.room === state.currentRoom)
+            .map(passage => ({ ...passage }));
+    }
+
+    function interactWithSecretPassage(
+        passageId,
+        force = false
+    ) {
+        const passage = SECRET_PASSAGES[passageId];
+
+        if (
+            !passage ||
+            passage.room !== state.currentRoom
+        ) {
+            return false;
+        }
+
+        const distance = Math.hypot(
+            state.player.x - passage.x,
+            state.player.z - passage.z
+        );
+
+        if (
+            !force &&
+            distance > passage.interactionDistance
+        ) {
+            emit("secretPassageTooFar", {
+                passageId,
+                distance
+            });
+
+            return false;
+        }
+
+        emit("secretPassageActivated", {
+            passageId,
+            destination: passage.destination
+        });
+
+        return changeRoom(passage.destination);
+    }
+
+    // ================================================
+    // AETHRA RETURN PORTAL
+    // ================================================
+
+    function getAvailablePortals() {
+        if (state.currentRoom !== "privateOffice") {
+            return [];
+        }
+
+        return Object.values(PORTALS).map(
+            portal => ({ ...portal })
+        );
+    }
+
+    function interactWithPortal(portalId) {
+        const portal = PORTALS[portalId];
+
+        if (
+            !portal ||
+            state.currentRoom !== portal.room
+        ) {
+            return false;
+        }
+
+        state.movementEnabled = false;
+        stopMovement();
+
+        emit("returnToAethraRequested", {
+            portalId: portal.id,
+            label: portal.label,
+            room: state.currentRoom
+        });
+
+        return true;
+    }
+
+    // ================================================
+    // RESET
+    // ================================================
+
+    function reset() {
+        const previousRoom = state.currentRoom;
+
+        state.currentRoom = "privateOffice";
+
+        state.player.x = 0;
+        state.player.z = 0;
+        state.player.rotation = 0;
+
+        stopMovement();
+        state.movementEnabled = true;
+
+        emit("roomChanged", {
+            previousRoom,
+            currentRoom: state.currentRoom,
+            room: getCurrentRoom(),
+            player: getPlayerState()
+        });
+
+        saveState(true);
+    }
+
+    // ================================================
+    // PUBLIC ENGINE API
+    // ================================================
+
+    const RoomEngine = Object.freeze({
+        version: "2.8.0",
+
+        on,
+        update,
+        reset,
+
+        getRoom,
+        getAllRooms,
+        getCurrentRoom,
+        getCurrentRoomId,
+        getPlayerState,
+
+        getAvailableDoors,
+        getAvailablePortals,
+        getAvailableSecretPassages,
+
+        setKey,
+        setRotation,
+        setPlayerPosition,
+        setMovementEnabled,
+
+        interactWithDoor,
+        interactWithPortal,
+        interactWithSecretPassage,
+
+        changeRoom,
+        stopMovement
+    });
+
+    window.AETHRARoomEngine = RoomEngine;
+
+    console.log("[AETHRA] Room Engine V2.8 initialized.");
+
+    emit("ready", {
+        room: getCurrentRoom(),
+        player: getPlayerState()
+    });
+
+})();
+

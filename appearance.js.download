@@ -1,0 +1,329 @@
+/* =====================================================
+   AETHRA APPEARANCE MODULE
+   Voice Dictation for Workspace & Creativity Studio
+   Version 3.0
+===================================================== */
+
+(() => {
+    "use strict";
+
+    function initializeAppearance() {
+
+        const languageSelect =
+            document.getElementById("languageSelect");
+
+        // Add Urdu as a selectable speech-recognition language.
+        if (
+            languageSelect &&
+            !Array.from(languageSelect.options).some(
+                option => option.value === "ur-PK"
+            )
+        ) {
+            const urduOption = document.createElement("option");
+
+            urduOption.value = "ur-PK";
+            urduOption.textContent = "اردو";
+
+            languageSelect.appendChild(urduOption);
+        }
+
+        const SpeechRecognition =
+            window.SpeechRecognition ||
+            window.webkitSpeechRecognition;
+
+        // Existing workspace fields + new Creativity Studio fields.
+        const fieldIds = [
+            "noteTitle",
+            "noteContent",
+            "taskTitle",
+            "taskDetails",
+            "eventTitle",
+            "eventDetails",
+            "documentTitle",
+            "documentContent",
+
+            // Creativity Studio
+            "imagePrompt",
+            "studioDocumentTitle",
+            "studioDocumentBody",
+            "presentationTitle"
+        ];
+
+        let activeRecognition = null;
+        let activeButton = null;
+
+        function notify(message) {
+
+            if (
+                typeof window.showAethraToast === "function"
+            ) {
+                window.showAethraToast(message);
+            } else {
+                console.info("AETHRA:", message);
+            }
+
+        }
+
+        function resetActiveButton() {
+
+            if (activeButton) {
+
+                activeButton.classList.remove("is-listening");
+
+                activeButton.textContent = "🎙";
+
+                activeButton.setAttribute(
+                    "aria-label",
+                    "Start voice input"
+                );
+
+            }
+
+            activeButton = null;
+            activeRecognition = null;
+
+        }
+
+        function insertTranscript(field, transcript) {
+
+            const text = transcript.trim();
+
+            if (!text) return;
+
+            const isTextArea =
+                field.tagName === "TEXTAREA";
+
+            const current = field.value.trim();
+
+            if (isTextArea && current) {
+
+                field.value =
+                    field.value.replace(/\s*$/, "") +
+                    " " +
+                    text;
+
+            } else {
+
+                field.value = current
+                    ? current + " " + text
+                    : text;
+
+            }
+
+            field.dispatchEvent(
+                new Event("input", { bubbles: true })
+            );
+
+            field.dispatchEvent(
+                new Event("change", { bubbles: true })
+            );
+
+        }
+
+        function startDictation(field, button) {
+
+            if (!SpeechRecognition) {
+
+                notify(
+                    "Voice input is not supported by this browser. Try Chrome."
+                );
+
+                return;
+            }
+
+            if (activeRecognition) {
+
+                activeRecognition.stop();
+
+                if (activeButton === button) {
+                    return;
+                }
+
+            }
+
+            // Stop the chat microphone if it is listening.
+            const chatMic =
+                document.getElementById("micBtn");
+
+            if (
+                chatMic &&
+                chatMic.classList.contains("listening")
+            ) {
+                chatMic.click();
+            }
+
+            const recognition =
+                new SpeechRecognition();
+
+            recognition.lang =
+                languageSelect?.value || "en-US";
+
+            recognition.continuous = false;
+            recognition.interimResults = false;
+            recognition.maxAlternatives = 1;
+
+            activeRecognition = recognition;
+            activeButton = button;
+
+            button.classList.add("is-listening");
+
+            button.textContent = "■";
+
+            button.setAttribute(
+                "aria-label",
+                "Stop voice input"
+            );
+
+            recognition.onresult = event => {
+
+                let transcript = "";
+
+                for (
+                    let i = event.resultIndex;
+                    i < event.results.length;
+                    i++
+                ) {
+
+                    if (event.results[i].isFinal) {
+
+                        transcript +=
+                            event.results[i][0].transcript;
+
+                    }
+
+                }
+
+                if (transcript) {
+                    insertTranscript(field, transcript);
+                }
+
+            };
+
+            recognition.onerror = event => {
+
+                if (
+                    event.error !== "no-speech" &&
+                    event.error !== "aborted"
+                ) {
+
+                    notify(
+                        "Voice input error: " +
+                        event.error
+                    );
+
+                }
+
+            };
+
+            recognition.onend = () => {
+
+                if (activeRecognition === recognition) {
+                    resetActiveButton();
+                }
+
+            };
+
+            try {
+
+                recognition.start();
+
+            } catch (error) {
+
+                resetActiveButton();
+
+                notify(
+                    "Could not start voice input. Please try again."
+                );
+
+            }
+
+        }
+
+        // Attach microphone controls to supported text fields.
+        fieldIds.forEach(id => {
+
+            const field =
+                document.getElementById(id);
+
+            if (
+                !field ||
+                field.dataset.appearanceVoiceReady === "true"
+            ) {
+                return;
+            }
+
+            field.dataset.appearanceVoiceReady = "true";
+
+            const wrapper =
+                document.createElement("div");
+
+            wrapper.className = "appearance-voice-row";
+
+            field.parentNode.insertBefore(
+                wrapper,
+                field
+            );
+
+            wrapper.appendChild(field);
+
+            const button =
+                document.createElement("button");
+
+            button.type = "button";
+
+            button.className = "appearance-voice-btn";
+
+            button.textContent = "🎙";
+
+            button.setAttribute(
+                "aria-label",
+                "Start voice input"
+            );
+
+            button.title = "Speak to fill this field";
+
+            button.addEventListener("click", () => {
+
+                startDictation(field, button);
+
+            });
+
+            wrapper.appendChild(button);
+
+        });
+
+        // Stop an active dictation if the language changes.
+        languageSelect?.addEventListener(
+            "change",
+            () => {
+
+                if (activeRecognition) {
+                    activeRecognition.stop();
+                }
+
+            }
+        );
+
+        console.info(
+            "AETHRA Appearance & Voice Module V3.0 initialized."
+        );
+
+    }
+
+    if (document.readyState === "loading") {
+
+        document.addEventListener(
+            "DOMContentLoaded",
+            initializeAppearance,
+            { once: true }
+        );
+
+    } else {
+
+        initializeAppearance();
+
+    }
+
+})();
+
+

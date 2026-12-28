@@ -1,0 +1,1005 @@
+
+(() => {
+    "use strict";
+
+    if (window.AETHRA_CHARACTER_SYSTEM) return;
+
+    const STORAGE_KEY = "aethra_selected_character";
+    const VISIBILITY_KEY = "aethra_character_visible";
+
+    const characters = Array.isArray(window.AETHRA_CHARACTERS)
+        ? window.AETHRA_CHARACTERS : [];
+
+    if (!characters.length) {
+        console.error("AETHRA: Character profiles were not loaded.");
+        return;
+    }
+
+    const safeText = (value, fallback = "") =>
+        typeof value === "string" ? value : fallback;
+
+    function readStorage(key, fallback) {
+        try {
+            const value = localStorage.getItem(key);
+            return value === null ? fallback : value;
+        } catch (error) {
+            console.warn("AETHRA: Storage read failed.", error);
+            return fallback;
+        }
+    }
+
+    function writeStorage(key, value) {
+        try {
+            localStorage.setItem(key, value);
+        } catch (error) {
+            console.warn("AETHRA: Storage save failed.", error);
+        }
+    }
+
+    let activeId = readStorage(STORAGE_KEY, "personal-assistant");
+
+    if (!characters.some(item => item.id === activeId)) {
+        activeId =
+            characters.find(item => item.id === "personal-assistant")?.id
+            || characters[0].id;
+    }
+
+    let characterVisible =
+        readStorage(VISIBILITY_KEY, "true") !== "false";
+
+    let modal = null;
+    let previousFocus = null;
+
+    const getActive = () =>
+        characters.find(item => item.id === activeId) || characters[0];
+
+    function makeElement(tag, className, text) {
+        const element = document.createElement(tag);
+
+        if (className) element.className = className;
+        if (text !== undefined) element.textContent = safeText(text);
+
+        return element;
+    }
+
+    function makeAvatar(character, className) {
+        const wrapper = makeElement("div", className);
+
+        const fallback = makeElement(
+            "span",
+            "aethra-avatar-fallback",
+            safeText(character.name, "?").charAt(0)
+        );
+
+        const imagePath = safeText(character.image).trim();
+
+        if (!imagePath) {
+            wrapper.classList.add("no-image");
+            wrapper.appendChild(fallback);
+            return wrapper;
+        }
+
+        const image = document.createElement("img");
+        image.src = imagePath;
+        image.alt = safeText(character.name, "Character");
+        image.loading = "lazy";
+
+        image.addEventListener("error", () => {
+            image.remove();
+            wrapper.classList.add("no-image");
+        }, { once: true });
+
+        wrapper.append(image, fallback);
+
+        return wrapper;
+    }
+
+    function injectVisibilityStyles() {
+        if (document.getElementById(
+            "aethra-character-visibility-styles"
+        )) return;
+
+        const style = document.createElement("style");
+        style.id = "aethra-character-visibility-styles";
+
+        style.textContent = `
+            /* CHARACTER PICKER HEADER */
+
+            .aethra-character-header {
+                display: flex !important;
+                align-items: center !important;
+                justify-content: space-between !important;
+                gap: 14px !important;
+                flex-wrap: wrap !important;
+            }
+
+            .aethra-character-header h2 {
+                margin: 0 !important;
+                flex: 1 1 auto;
+            }
+
+            /* HEADER VISIBILITY CONTROL */
+
+            .aethra-visibility-setting {
+                display: flex;
+                align-items: center;
+                gap: 10px;
+                padding: 8px 12px;
+                margin: 0 4px 0 auto;
+                border: 1px solid rgba(182,138,255,.35);
+                border-radius: 12px;
+                background:
+                    linear-gradient(
+                        135deg,
+                        rgba(147,51,234,.16),
+                        rgba(50,20,85,.24)
+                    );
+                box-shadow:
+                    inset 0 0 12px rgba(147,51,234,.08),
+                    0 0 12px rgba(147,51,234,.08);
+                flex: 0 0 auto;
+            }
+
+            .aethra-visibility-copy {
+                display: flex;
+                flex-direction: column;
+                gap: 2px;
+            }
+
+            .aethra-visibility-copy strong {
+                color: #eadbff;
+                font-size: 11px;
+                white-space: nowrap;
+            }
+
+            .aethra-visibility-copy small {
+                color: #bdb0d0;
+                font-size: 9px;
+                white-space: nowrap;
+            }
+
+            .aethra-visibility-toggle {
+                position: relative;
+                display: inline-block;
+                width: 43px;
+                height: 24px;
+                flex: 0 0 43px;
+            }
+
+            .aethra-visibility-toggle input {
+                position: absolute;
+                opacity: 0;
+                width: 1px;
+                height: 1px;
+            }
+
+            .aethra-visibility-slider {
+                position: absolute;
+                inset: 0;
+                cursor: pointer;
+                border-radius: 30px;
+                background: #40364e;
+                border: 1px solid #78658e;
+                transition: .25s ease;
+            }
+
+            .aethra-visibility-slider::before {
+                content: "";
+                position: absolute;
+                width: 16px;
+                height: 16px;
+                left: 3px;
+                top: 3px;
+                border-radius: 50%;
+                background: #eee5ff;
+                box-shadow: 0 1px 5px rgba(0,0,0,.35);
+                transition: .25s ease;
+            }
+
+            .aethra-visibility-toggle input:checked
+            + .aethra-visibility-slider {
+                background: #783dc0;
+                border-color: #c49aff;
+                box-shadow: 0 0 13px rgba(166,107,255,.45);
+            }
+
+            .aethra-visibility-toggle input:checked
+            + .aethra-visibility-slider::before {
+                transform: translateX(19px);
+                background: white;
+            }
+
+            .aethra-visibility-toggle input:focus-visible
+            + .aethra-visibility-slider {
+                outline: 2px solid #83e8ff;
+                outline-offset: 3px;
+            }
+
+            .aethra-visibility-state {
+                color: #cdb5ee;
+                font-size: 10px;
+                margin: 0;
+                white-space: nowrap;
+            }
+
+            /* RESPONSIVE HEADER */
+
+            @media (max-width: 600px) {
+                .aethra-character-header {
+                    gap: 10px !important;
+                }
+
+                .aethra-visibility-setting {
+                    order: 3;
+                    width: 100%;
+                    margin: 4px 0 0;
+                    justify-content: space-between;
+                }
+
+                .aethra-character-close {
+                    order: 2;
+                }
+            }
+
+            /* ENHANCED FALLBACK HOLOGRAM ORB */
+
+            .aethra-fallback-orb {
+                position: absolute !important;
+                width: min(230px, 75vw) !important;
+                aspect-ratio: 1 !important;
+                height: auto !important;
+                left: 50% !important;
+                top: 50% !important;
+                transform: translate(-50%, -50%);
+                display: none;
+                align-items: center;
+                justify-content: center;
+                border-radius: 50%;
+                isolation: isolate;
+                overflow: visible !important;
+                background:
+                    radial-gradient(
+                        circle at 50% 48%,
+                        rgba(196,145,255,.12) 0%,
+                        rgba(116,40,220,.09) 34%,
+                        rgba(20,8,43,.04) 60%,
+                        transparent 72%
+                    );
+                filter: drop-shadow(0 0 15px rgba(157,75,255,.5));
+                animation: aethraOrbFloat 5s ease-in-out infinite;
+            }
+
+            .aethra-character-hidden .aethra-fallback-orb {
+                display: flex !important;
+            }
+
+            .aethra-fallback-orb::before {
+                content: "";
+                position: absolute;
+                inset: 13%;
+                border-radius: 50%;
+                border: 1px solid rgba(192,145,255,.7);
+                box-shadow:
+                    0 0 8px rgba(179,112,255,.6),
+                    inset 0 0 14px rgba(157,75,255,.22);
+                background:
+                    radial-gradient(
+                        circle at 35% 28%,
+                        rgba(255,255,255,.12),
+                        rgba(125,50,220,.08) 42%,
+                        rgba(22,8,50,.22) 75%
+                    );
+                animation: aethraOrbShell 7s linear infinite;
+            }
+
+            .aethra-fallback-orb::after {
+                content: "";
+                position: absolute;
+                width: 43%;
+                height: 43%;
+                border-radius: 50%;
+                background:
+                    radial-gradient(
+                        circle at 35% 30%,
+                        #ffffff 0%,
+                        #e6caff 9%,
+                        #bd75ff 24%,
+                        #8b35ed 43%,
+                        rgba(91,30,190,.65) 65%,
+                        rgba(91,30,190,0) 100%
+                    );
+                box-shadow:
+                    0 0 12px #d5a5ff,
+                    0 0 28px rgba(170,85,255,.9),
+                    0 0 55px rgba(133,55,255,.65),
+                    0 0 85px rgba(107,40,220,.38);
+                animation: aethraOrbCore 2.8s ease-in-out infinite;
+            }
+
+            .aethra-fallback-orb > span {
+                position: absolute;
+                display: block;
+                pointer-events: none;
+                border-radius: 50%;
+            }
+
+            .aethra-fallback-orb > span:nth-child(1) {
+                width: 91%;
+                height: 34%;
+                border: 1px solid rgba(205,163,255,.85);
+                box-shadow:
+                    0 0 8px rgba(180,115,255,.5),
+                    inset 0 0 8px rgba(180,115,255,.2);
+                transform: rotate(-28deg);
+                animation: aethraOrbRingOne 8s linear infinite;
+            }
+
+            .aethra-fallback-orb > span:nth-child(2) {
+                width: 83%;
+                height: 29%;
+                border: 1px solid rgba(111,220,255,.65);
+                box-shadow:
+                    0 0 9px rgba(91,200,255,.4);
+                transform: rotate(58deg);
+                animation: aethraOrbRingTwo 6s linear infinite;
+            }
+
+            .aethra-fallback-orb > span:nth-child(3) {
+                width: 68%;
+                height: 68%;
+                border: 1px dashed rgba(206,164,255,.48);
+                box-shadow: 0 0 12px rgba(154,93,255,.25);
+                animation: aethraOrbRingThree 18s linear infinite;
+            }
+
+            @keyframes aethraOrbFloat {
+                0%, 100% {
+                    margin-top: 0;
+                }
+                50% {
+                    margin-top: -9px;
+                }
+            }
+
+            @keyframes aethraOrbCore {
+                0%, 100% {
+                    transform: scale(.91);
+                    filter: brightness(.9);
+                }
+                50% {
+                    transform: scale(1.09);
+                    filter: brightness(1.3);
+                }
+            }
+
+            @keyframes aethraOrbShell {
+                from {
+                    transform: rotate(0deg);
+                }
+                to {
+                    transform: rotate(360deg);
+                }
+            }
+
+            @keyframes aethraOrbRingOne {
+                from {
+                    transform: rotate(-28deg);
+                }
+                to {
+                    transform: rotate(332deg);
+                }
+            }
+
+            @keyframes aethraOrbRingTwo {
+                from {
+                    transform: rotate(58deg);
+                }
+                to {
+                    transform: rotate(-302deg);
+                }
+            }
+
+            @keyframes aethraOrbRingThree {
+                from {
+                    transform: rotate(0deg);
+                }
+                to {
+                    transform: rotate(360deg);
+                }
+            }
+
+            @media (prefers-reduced-motion: reduce) {
+                .aethra-fallback-orb,
+                .aethra-fallback-orb::before,
+                .aethra-fallback-orb::after,
+                .aethra-fallback-orb > span {
+                    animation: none !important;
+                }
+            }
+        `;
+
+        document.head.appendChild(style);
+    }
+
+    function setCharacterVisible(visible) {
+        characterVisible = Boolean(visible);
+        writeStorage(VISIBILITY_KEY, String(characterVisible));
+
+        const toggle = document.getElementById(
+            "aethraCharacterVisibility"
+        );
+
+        if (toggle) toggle.checked = characterVisible;
+
+        const state = document.getElementById(
+            "aethraCharacterVisibilityState"
+        );
+
+        if (state) {
+            state.textContent = characterVisible
+                ? "ON · Character visible"
+                : "OFF · Energy orb active";
+        }
+
+        if (window.AETHRA_HOLOGRAM_API?.setVisible) {
+            window.AETHRA_HOLOGRAM_API.setVisible(characterVisible);
+        }
+
+        window.dispatchEvent(
+            new CustomEvent("aethra:characterVisibilityChanged", {
+                detail: { visible: characterVisible }
+            })
+        );
+    }
+
+    function setModalVisibility(visible) {
+        if (!modal) return;
+
+        modal.hidden = !visible;
+        modal.style.display = visible ? "flex" : "none";
+
+        const launcher = document.getElementById(
+            "aethraCharacterLauncher"
+        );
+
+        if (launcher) {
+            launcher.setAttribute("aria-expanded", String(visible));
+        }
+
+        if (visible) {
+            previousFocus = document.activeElement;
+        } else if (previousFocus?.focus) {
+            previousFocus.focus();
+            previousFocus = null;
+        }
+    }
+
+    function openPicker() {
+        if (!modal) return;
+
+        renderPicker();
+        setModalVisibility(true);
+
+        modal.querySelector(".aethra-character-close")?.focus();
+    }
+
+    function closePicker() {
+        setModalVisibility(false);
+    }
+
+    function createLauncher() {
+        if (document.getElementById("aethraCharacterLauncher")) return;
+
+        const panel = document.querySelector(".aethra-hologram-panel");
+
+        if (!panel) {
+            console.error(
+                "AETHRA: Could not find .aethra-hologram-panel."
+            );
+            return;
+        }
+
+        const area = makeElement(
+            "div",
+            "aethra-character-portal-area"
+        );
+
+        area.id = "aethraCharacterPortalArea";
+
+        const launcher = makeElement(
+            "button",
+            "aethra-character-launcher"
+        );
+
+        launcher.id = "aethraCharacterLauncher";
+        launcher.type = "button";
+
+        launcher.setAttribute(
+            "aria-label",
+            "Open Characters' Avatar Dimension"
+        );
+
+        launcher.setAttribute("aria-haspopup", "dialog");
+        launcher.setAttribute("aria-expanded", "false");
+        launcher.setAttribute(
+            "aria-controls",
+            "aethraCharacterModal"
+        );
+
+        const ringOne = makeElement(
+            "span",
+            "aethra-character-portal-ring"
+        );
+
+        const ringTwo = makeElement(
+            "span",
+            "aethra-character-portal-ring ring-two"
+        );
+
+        const core = makeElement(
+            "span",
+            "aethra-character-portal-core"
+        );
+
+        const label = makeElement(
+            "span",
+            "aethra-character-portal-label",
+            "CHARACTER AVATAR DIMENSION"
+        );
+
+        const energy = makeElement(
+            "span",
+            "aethra-character-portal-energy"
+        );
+
+        [ringOne, ringTwo, core, energy].forEach(element => {
+            element.setAttribute("aria-hidden", "true");
+        });
+
+        launcher.append(ringOne, ringTwo, core, label, energy);
+        launcher.addEventListener("click", openPicker);
+
+        area.appendChild(launcher);
+        panel.insertAdjacentElement("afterend", area);
+    }
+
+    function createVisibilityControl() {
+        const setting = makeElement(
+            "div",
+            "aethra-visibility-setting"
+        );
+
+        const copy = makeElement(
+            "div",
+            "aethra-visibility-copy"
+        );
+
+        copy.append(
+            makeElement(
+                "strong",
+                "",
+                "Character Display"
+            ),
+            makeElement(
+                "small",
+                "",
+                "Show character or energy orb"
+            )
+        );
+
+        const label = makeElement(
+            "label",
+            "aethra-visibility-toggle"
+        );
+
+        label.setAttribute(
+            "aria-label",
+            "Show character on main interface"
+        );
+
+        const checkbox = document.createElement("input");
+
+        checkbox.type = "checkbox";
+        checkbox.id = "aethraCharacterVisibility";
+        checkbox.checked = characterVisible;
+        checkbox.setAttribute(
+            "aria-label",
+            "Enable character display"
+        );
+
+        checkbox.addEventListener("change", () => {
+            setCharacterVisible(checkbox.checked);
+        });
+
+        const slider = makeElement(
+            "span",
+            "aethra-visibility-slider"
+        );
+
+        slider.setAttribute("aria-hidden", "true");
+
+        label.append(checkbox, slider);
+        setting.append(copy, label);
+
+        const state = makeElement(
+            "p",
+            "aethra-visibility-state",
+            characterVisible
+                ? "ON · Character visible"
+                : "OFF · Energy orb active"
+        );
+
+        state.id = "aethraCharacterVisibilityState";
+
+        setting.appendChild(state);
+
+        return setting;
+    }
+
+    function buildInterface() {
+        modal = document.getElementById("aethraCharacterModal");
+
+        if (!modal) {
+            modal = makeElement("div", "aethra-character-modal");
+
+            modal.id = "aethraCharacterModal";
+            modal.hidden = true;
+            modal.style.display = "none";
+
+            const panel = makeElement(
+                "section",
+                "aethra-character-window"
+            );
+
+            panel.setAttribute("role", "dialog");
+            panel.setAttribute("aria-modal", "true");
+            panel.setAttribute(
+                "aria-labelledby",
+                "aethraCharacterHeading"
+            );
+
+            const header = makeElement(
+                "header",
+                "aethra-character-header"
+            );
+
+            const heading = makeElement(
+                "h2",
+                "",
+                "Choose Your Character"
+            );
+
+            heading.id = "aethraCharacterHeading";
+
+            const close = makeElement(
+                "button",
+                "aethra-character-close",
+                "×"
+            );
+
+            close.type = "button";
+            close.setAttribute(
+                "aria-label",
+                "Close character picker"
+            );
+
+            close.addEventListener("click", closePicker);
+
+            // Visibility switch is now in the top header.
+            header.append(
+                heading,
+                createVisibilityControl(),
+                close
+            );
+
+            const content = makeElement(
+                "div",
+                "aethra-character-content"
+            );
+
+            const grid = makeElement(
+                "div",
+                "aethra-character-grid"
+            );
+
+            grid.id = "aethraCharacterGrid";
+
+            const profile = makeElement(
+                "aside",
+                "aethra-character-profile"
+            );
+
+            profile.id = "aethraCharacterProfile";
+
+            content.append(grid, profile);
+            panel.append(header, content);
+            modal.appendChild(panel);
+
+            modal.addEventListener("click", event => {
+                if (event.target === modal) closePicker();
+            });
+
+            document.body.appendChild(modal);
+        }
+
+        document.addEventListener("keydown", event => {
+            if (event.key === "Escape" && modal && !modal.hidden) {
+                closePicker();
+            }
+        });
+
+        renderPicker();
+        updateMainCharacter();
+        setCharacterVisible(characterVisible);
+    }
+
+    function renderPicker() {
+        const grid = document.getElementById(
+            "aethraCharacterGrid"
+        );
+
+        if (!grid) return;
+
+        grid.replaceChildren();
+
+        characters.forEach(character => {
+            const card = makeElement(
+                "button",
+                "aethra-character-card"
+            );
+
+            card.type = "button";
+            card.dataset.characterId = character.id;
+
+            const selected = character.id === activeId;
+
+            card.setAttribute("aria-pressed", String(selected));
+
+            if (selected) card.classList.add("selected");
+
+            card.appendChild(
+                makeAvatar(character, "aethra-card-avatar")
+            );
+
+            const info = makeElement("div", "aethra-card-info");
+
+            info.append(
+                makeElement("h3", "", character.name),
+                makeElement("p", "", character.role)
+            );
+
+            card.append(
+                info,
+                makeElement(
+                    "span",
+                    "aethra-card-selected",
+                    "✓ Selected"
+                )
+            );
+
+            card.addEventListener("click", () => {
+                selectCharacter(character.id);
+            });
+
+            grid.appendChild(card);
+        });
+
+        renderProfile();
+    }
+
+    function renderProfile() {
+        const panel = document.getElementById(
+            "aethraCharacterProfile"
+        );
+
+        const character = getActive();
+
+        if (!panel || !character) return;
+
+        panel.replaceChildren();
+
+        panel.appendChild(
+            makeAvatar(character, "aethra-profile-avatar")
+        );
+
+        panel.append(
+            makeElement("h3", "", character.name),
+            makeElement("p", "aethra-profile-role", character.role),
+            makeElement("p", "", character.description)
+        );
+
+        [
+            ["Identity", character.gender],
+            ["Hair", character.hair],
+            ["Voice preference", character.voice],
+            ["Personality", character.personality]
+        ].forEach(([label, value]) => {
+            const row = makeElement(
+                "div",
+                "aethra-profile-detail"
+            );
+
+            row.append(
+                makeElement("strong", "", label),
+                makeElement("span", "", safeText(value, "Not specified"))
+            );
+
+            panel.appendChild(row);
+        });
+
+        panel.appendChild(
+            makeElement(
+                "p",
+                "aethra-profile-note",
+                "Artwork and voice availability depend on installed assets and device support."
+            )
+        );
+    }
+function updateMainCharacter() {
+    const character = getActive();
+
+    window.AETHRA_ACTIVE_CHARACTER = character || null;
+
+    document.dispatchEvent(
+        new CustomEvent("aethra:characterChanged", {
+            detail: {
+                character: character || null
+            }
+        })
+    );
+
+    setCharacterVisible(characterVisible);
+}
+
+
+    function selectCharacter(id) {
+        const character = characters.find(
+            item => item.id === id
+        );
+
+        if (!character) {
+            console.warn("AETHRA: Unknown character ID:", id);
+            return;
+        }
+
+        activeId = id;
+
+        writeStorage(STORAGE_KEY, id);
+
+        renderPicker();
+        updateMainCharacter();
+    }
+
+    function connectCharacterVoice() {
+        if (
+            typeof window.speakText !== "function" ||
+            window.AETHRA_CHARACTER_VOICE_CONNECTED
+        ) return;
+
+        const originalSpeakText = window.speakText;
+
+        window.speakText = function(text, ...args) {
+            const message = String(text ?? "");
+
+            const languageSelect = document.getElementById(
+                "languageSelect"
+            );
+
+            const isUrduScript = /[\u0600-\u06FF]/.test(message);
+
+            const isUrduSelected = languageSelect &&
+                languageSelect.value.toLowerCase().startsWith("ur");
+
+            if (isUrduScript || isUrduSelected) {
+                return originalSpeakText.call(
+                    window,
+                    text,
+                    ...args
+                );
+            }
+
+            const synth = window.speechSynthesis;
+            const Utterance = window.SpeechSynthesisUtterance;
+
+            if (
+                !synth ||
+                typeof synth.speak !== "function" ||
+                typeof Utterance !== "function"
+            ) {
+                return originalSpeakText.call(
+                    window,
+                    text,
+                    ...args
+                );
+            }
+
+            let voices = [];
+
+            try {
+                voices = synth.getVoices();
+            } catch (error) {
+                console.warn(
+                    "AETHRA: Could not retrieve voices.",
+                    error
+                );
+            }
+
+            const englishVoices = voices.filter(voice =>
+                voice.lang &&
+                voice.lang.toLowerCase().startsWith("en")
+            );
+
+            if (!englishVoices.length) {
+                return originalSpeakText.call(
+                    window,
+                    text,
+                    ...args
+                );
+            }
+
+            const requested = safeText(getActive()?.voice)
+                .trim()
+                .toLowerCase();
+
+            const voice = requested
+                ? englishVoices.find(item =>
+                    item.name.toLowerCase().includes(requested)
+                )
+                : null;
+
+            const utterance = new Utterance(message);
+
+            utterance.voice = voice || englishVoices[0];
+            utterance.lang = utterance.voice.lang || "en-US";
+            utterance.rate = 0.95;
+            utterance.pitch = 1.05;
+            utterance.volume = 1;
+
+            try {
+                synth.cancel();
+                synth.speak(utterance);
+            } catch (error) {
+                console.error(
+                    "AETHRA: Character speech failed.",
+                    error
+                );
+
+                return originalSpeakText.call(
+                    window,
+                    text,
+                    ...args
+                );
+            }
+        };
+
+        window.AETHRA_CHARACTER_VOICE_CONNECTED = true;
+    }
+
+    function initialize() {
+        injectVisibilityStyles();
+        buildInterface();
+        connectCharacterVoice();
+    }
+
+    if (document.readyState === "loading") {
+        document.addEventListener(
+            "DOMContentLoaded",
+            initialize,
+            { once: true }
+        );
+    } else {
+        initialize();
+    }
+
+    window.AETHRA_CHARACTER_SYSTEM = {
+        getActive,
+        select: selectCharacter,
+        open: openPicker,
+        close: closePicker,
+        getAll: () => characters.slice(),
+        isVisible: () => characterVisible,
+        setVisible: setCharacterVisible
+    };
+})();
+
+

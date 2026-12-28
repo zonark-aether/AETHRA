@@ -1,0 +1,713 @@
+
+"use strict";
+
+/* =========================================
+   AETHRA DEVICE CONTROL CENTER
+   Version 4.0
+========================================= */
+
+(() => {
+
+    const DeviceControl = {
+
+        version: "4.0",
+        initialized: false,
+
+        getDesktopStatus() {
+            if (window.AETHRADesktop) {
+                return window.AETHRADesktop.getStatus();
+            }
+
+            return {
+                connected: false,
+                platform: "browser",
+                companion: "Browser Mode",
+                version: "Unavailable"
+            };
+        },
+
+        async init() {
+            if (this.initialized) return;
+
+            this.initialized = true;
+
+            this.render();
+            this.addStyles();
+            this.bindEvents();
+
+            await this.updateDesktopStatus();
+            await this.updateDeviceInfo();
+
+            this.updateScreenInfo();
+            this.updateNotificationStatus();
+            this.updateNetworkStatus();
+
+            console.log(
+                "AETHRA Device Control Center v" +
+                this.version + " initialized."
+            );
+        },
+
+        render() {
+            const mount =
+                document.getElementById("deviceControlMount");
+
+            if (!mount) return;
+
+            mount.innerHTML = `
+                <section class="aethra-device-center">
+
+                    <header class="adc-header">
+                        <div>
+                            <h2>Device Control Center</h2>
+                            <p>Manage and inspect your connected computer.</p>
+                        </div>
+
+                        <span id="adcConnectionBadge">
+                            Checking connection...
+                        </span>
+                    </header>
+
+                    <div class="adc-grid">
+
+                        <article class="adc-card">
+                            <h3>Computer Information</h3>
+
+                            <div id="adcDeviceInfo">
+                                Loading system information...
+                            </div>
+
+                            <button data-action="refresh-device">
+                                Refresh Information
+                            </button>
+                        </article>
+
+                        <article class="adc-card">
+                            <h3>Desktop Companion</h3>
+
+                            <div id="adcDesktopInfo">
+                                Checking desktop connection...
+                            </div>
+                        </article>
+
+                        <article class="adc-card">
+                            <h3>Network Status</h3>
+
+                            <div id="adcNetworkInfo">
+                                Checking network...
+                            </div>
+
+                            <button data-action="refresh-network">
+                                Refresh Network
+                            </button>
+                        </article>
+
+                        <article class="adc-card">
+                            <h3>Screen and Display</h3>
+
+                            <div id="adcScreenInfo">
+                                Loading display information...
+                            </div>
+
+                            <button data-action="refresh-screen">
+                                Refresh Display
+                            </button>
+                        </article>
+
+                        <article class="adc-card">
+                            <h3>File Access</h3>
+
+                            <p>
+                                Select files that you want AETHRA
+                                to access.
+                            </p>
+
+                            <input
+                                id="adcFileInput"
+                                type="file"
+                                multiple
+                                hidden
+                            />
+
+                            <button data-action="select-files">
+                                Select Files
+                            </button>
+
+                            <div id="adcFileStatus">
+                                No files selected.
+                            </div>
+                        </article>
+
+                        <article class="adc-card">
+                            <h3>Notifications</h3>
+
+                            <div id="adcNotificationStatus">
+                                Checking notification permission...
+                            </div>
+
+                            <button data-action="enable-notifications">
+                                Enable Notifications
+                            </button>
+
+                            <button data-action="test-notification">
+                                Test Notification
+                            </button>
+                        </article>
+
+                        <article class="adc-card">
+                            <h3>Clipboard</h3>
+
+                            <button data-action="copy-clipboard">
+                                Copy Test Text
+                            </button>
+
+                            <button data-action="read-clipboard">
+                                Read Clipboard
+                            </button>
+
+                            <div id="adcClipboardStatus">
+                                Clipboard access requires permission.
+                            </div>
+                        </article>
+
+                        <article class="adc-card">
+                            <h3>Windows Settings</h3>
+
+                            <p>Open your computer settings.</p>
+
+                            <div class="adc-buttons">
+                                <button data-settings="display">
+                                    Display
+                                </button>
+
+                                <button data-settings="sound">
+                                    Sound
+                                </button>
+
+                                <button data-settings="wifi">
+                                    Wi-Fi
+                                </button>
+
+                                <button data-settings="bluetooth">
+                                    Bluetooth
+                                </button>
+
+                                <button data-settings="network">
+                                    Network
+                                </button>
+
+                                <button data-settings="storage">
+                                    Storage
+                                </button>
+                            </div>
+                        </article>
+
+                        <article class="adc-card">
+                            <h3>Mobile Connection</h3>
+
+                            <p>
+                                Android device synchronization
+                                is not connected yet.
+                            </p>
+
+                            <span class="adc-status-warning">
+                                Not connected
+                            </span>
+                        </article>
+
+                    </div>
+
+                    <footer class="adc-footer">
+                        AETHRA Device Control Center
+                        <span>Version 4.0</span>
+                    </footer>
+
+                </section>
+            `;
+        },
+
+        addStyles() {
+            if (document.getElementById("adcStyles")) return;
+
+            const style = document.createElement("style");
+            style.id = "adcStyles";
+
+            style.textContent = `
+                .aethra-device-center {
+                    color: #eee9ff;
+                    padding: 18px;
+                    width: 100%;
+                    box-sizing: border-box;
+                }
+
+                .adc-header {
+                    display: flex;
+                    justify-content: space-between;
+                    align-items: center;
+                    gap: 15px;
+                    flex-wrap: wrap;
+                    margin-bottom: 22px;
+                }
+
+                .adc-header h2 {
+                    margin: 0 0 7px;
+                    color: #c49aff;
+                }
+
+                .adc-header p,
+                .adc-card p {
+                    color: #aaa2bc;
+                    line-height: 1.5;
+                }
+
+                #adcConnectionBadge,
+                .adc-status-warning {
+                    padding: 7px 12px;
+                    border: 1px solid #a66bff;
+                    border-radius: 20px;
+                    color: #c49aff;
+                    font-size: 12px;
+                }
+
+                .adc-grid {
+                    display: grid;
+                    grid-template-columns:
+                        repeat(auto-fit, minmax(230px, 1fr));
+                    gap: 15px;
+                }
+
+                .adc-card {
+                    background: rgba(35, 24, 57, 0.7);
+                    border: 1px solid rgba(166, 107, 255, 0.25);
+                    border-radius: 14px;
+                    padding: 17px;
+                    min-width: 0;
+                    box-sizing: border-box;
+                }
+
+                .adc-card h3 {
+                    color: #c49aff;
+                    margin-top: 0;
+                    font-size: 16px;
+                }
+
+                .adc-card button {
+                    background: #382052;
+                    border: 1px solid #a66bff;
+                    color: #f5efff;
+                    padding: 9px 12px;
+                    border-radius: 8px;
+                    cursor: pointer;
+                    margin: 5px 4px 3px 0;
+                }
+
+                .adc-card button:hover {
+                    background: #59317d;
+                }
+
+                .adc-buttons {
+                    display: flex;
+                    flex-wrap: wrap;
+                    gap: 5px;
+                }
+
+                .adc-info-row {
+                    padding: 6px 0;
+                    border-bottom: 1px solid rgba(255,255,255,0.07);
+                    overflow-wrap: anywhere;
+                }
+
+                .adc-info-row strong {
+                    color: #c49aff;
+                }
+
+                .adc-footer {
+                    margin-top: 25px;
+                    padding: 12px 0;
+                    color: #9286a8;
+                    font-size: 12px;
+                    display: flex;
+                    justify-content: space-between;
+                }
+
+                .adc-status-warning {
+                    display: inline-block;
+                    margin-top: 8px;
+                }
+
+                @media (max-width: 600px) {
+                    .aethra-device-center {
+                        padding: 10px;
+                    }
+
+                    .adc-grid {
+                        grid-template-columns: 1fr;
+                    }
+                }
+            `;
+
+            document.head.appendChild(style);
+        },
+
+        bindEvents() {
+            const mount =
+                document.getElementById("deviceControlMount");
+
+            if (!mount) return;
+
+            mount.addEventListener("click", async event => {
+
+                const button = event.target.closest("button");
+
+                if (!button) return;
+
+                const action = button.dataset.action;
+
+                if (action === "refresh-device") {
+                    await this.updateDeviceInfo();
+                }
+
+                if (action === "refresh-network") {
+                    this.updateNetworkStatus();
+                }
+
+                if (action === "refresh-screen") {
+                    this.updateScreenInfo();
+                }
+
+                if (action === "select-files") {
+                    document.getElementById("adcFileInput")?.click();
+                }
+
+                if (action === "enable-notifications") {
+                    await this.enableNotifications();
+                }
+
+                if (action === "test-notification") {
+                    this.sendTestNotification();
+                }
+
+                if (action === "copy-clipboard") {
+                    await this.copyClipboard();
+                }
+
+                if (action === "read-clipboard") {
+                    await this.readClipboard();
+                }
+
+                if (button.dataset.settings) {
+                    await this.openSettings(
+                        button.dataset.settings
+                    );
+                }
+            });
+
+            const fileInput =
+                document.getElementById("adcFileInput");
+
+            fileInput?.addEventListener("change", event => {
+                this.handleFiles(event.target.files);
+            });
+        },
+
+        async updateDesktopStatus() {
+            const element =
+                document.getElementById("adcDesktopInfo");
+
+            const badge =
+                document.getElementById("adcConnectionBadge");
+
+            if (!element) return;
+
+            const desktop = this.getDesktopStatus();
+
+            element.textContent =
+                desktop.connected
+                    ? desktop.companion + " connected"
+                    : "Browser mode. Desktop companion unavailable.";
+
+            if (badge) {
+                badge.textContent =
+                    desktop.connected
+                        ? "Desktop Connected"
+                        : "Browser Mode";
+            }
+        },
+
+        async updateDeviceInfo() {
+            const element =
+                document.getElementById("adcDeviceInfo");
+
+            if (!element) return;
+
+            if (
+                !window.AETHRADesktop ||
+                typeof window.AETHRADesktop.getSystemInfo !== "function"
+            ) {
+                element.textContent =
+                    "Open AETHRA in its desktop companion to view system information.";
+
+                return;
+            }
+
+            try {
+                const info =
+                    await window.AETHRADesktop.getSystemInfo();
+
+                if (!info) {
+                    element.textContent =
+                        "System information unavailable.";
+
+                    return;
+                }
+
+                const gb = value =>
+                    (value / 1073741824).toFixed(2) + " GB";
+
+                element.innerHTML = [
+                    ["Computer", info.hostname],
+                    ["Operating System", info.operatingSystem],
+                    ["Version", info.release],
+                    ["Processor", info.cpu],
+                    ["CPU Cores", info.cpuCores],
+                    ["Total RAM", gb(info.totalMemory)],
+                    ["Available RAM", gb(info.freeMemory)],
+                    ["Architecture", info.architecture]
+                ].map(([label, value]) => `
+                    <div class="adc-info-row">
+                        <strong>${this.escapeHTML(label)}:</strong>
+                        ${this.escapeHTML(value)}
+                    </div>
+                `).join("");
+
+            } catch (error) {
+                console.error(error);
+
+                element.textContent =
+                    "Unable to retrieve system information.";
+            }
+        },
+
+        updateScreenInfo() {
+            const element =
+                document.getElementById("adcScreenInfo");
+
+            if (!element) return;
+
+            const screen = window.screen;
+
+            element.innerHTML = `
+                <div class="adc-info-row">
+                    <strong>Resolution:</strong>
+                    ${screen.width} × ${screen.height}
+                </div>
+                <div class="adc-info-row">
+                    <strong>Available Width:</strong>
+                    ${screen.availWidth}px
+                </div>
+                <div class="adc-info-row">
+                    <strong>Available Height:</strong>
+                    ${screen.availHeight}px
+                </div>
+                <div class="adc-info-row">
+                    <strong>Pixel Ratio:</strong>
+                    ${window.devicePixelRatio}
+                </div>
+            `;
+        },
+
+        updateNetworkStatus() {
+            const element =
+                document.getElementById("adcNetworkInfo");
+
+            if (!element) return;
+
+            const online = navigator.onLine;
+
+            element.innerHTML = `
+                <div class="adc-info-row">
+                    <strong>Internet Status:</strong>
+                    ${online ? "Online" : "Offline"}
+                </div>
+                <div class="adc-info-row">
+                    <strong>Connection Type:</strong>
+                    ${
+                        navigator.connection?.effectiveType ||
+                        "Not available"
+                    }
+                </div>
+            `;
+        },
+
+        handleFiles(files) {
+            const element =
+                document.getElementById("adcFileStatus");
+
+            if (!element) return;
+
+            if (!files || files.length === 0) {
+                element.textContent = "No files selected.";
+                return;
+            }
+
+            element.textContent =
+                files.length + " file(s) selected.";
+
+            window.dispatchEvent(
+                new CustomEvent("aethra:device-files-selected", {
+                    detail: {
+                        files: Array.from(files)
+                    }
+                })
+            );
+        },
+
+        updateNotificationStatus() {
+            const element =
+                document.getElementById("adcNotificationStatus");
+
+            if (!element) return;
+
+            if (!("Notification" in window)) {
+                element.textContent =
+                    "Notifications are not supported.";
+
+                return;
+            }
+
+            element.textContent =
+                "Permission: " + Notification.permission;
+        },
+
+        async enableNotifications() {
+            if (!("Notification" in window)) return;
+
+            try {
+                await Notification.requestPermission();
+                this.updateNotificationStatus();
+            } catch (error) {
+                console.error(error);
+            }
+        },
+
+        sendTestNotification() {
+            if (
+                !("Notification" in window) ||
+                Notification.permission !== "granted"
+            ) {
+                this.updateNotificationStatus();
+                return;
+            }
+
+            new Notification("AETHRA", {
+                body: "Desktop notifications are working."
+            });
+        },
+
+        async copyClipboard() {
+            const element =
+                document.getElementById("adcClipboardStatus");
+
+            try {
+                await navigator.clipboard.writeText(
+                    "AETHRA clipboard test."
+                );
+
+                if (element) {
+                    element.textContent =
+                        "Test text copied successfully.";
+                }
+            } catch (error) {
+                if (element) {
+                    element.textContent =
+                        "Clipboard permission unavailable.";
+                }
+            }
+        },
+
+        async readClipboard() {
+            const element =
+                document.getElementById("adcClipboardStatus");
+
+            try {
+                const text =
+                    await navigator.clipboard.readText();
+
+                if (element) {
+                    element.textContent =
+                        text
+                            ? "Clipboard text: " + text.slice(0, 200)
+                            : "Clipboard is empty.";
+                }
+            } catch (error) {
+                if (element) {
+                    element.textContent =
+                        "Clipboard read permission unavailable.";
+                }
+            }
+        },
+
+        async openSettings(page) {
+            if (
+                !window.AETHRADesktop ||
+                typeof window.AETHRADesktop.openSettings !== "function"
+            ) return;
+
+            try {
+                await window.AETHRADesktop.openSettings(page);
+            } catch (error) {
+                console.error(error);
+            }
+        },
+
+        notifyAethra(message) {
+            console.log("AETHRA Device:", message);
+        },
+
+        formatBytes(bytes) {
+            if (!Number.isFinite(bytes)) return "Unknown";
+
+            const units = ["B", "KB", "MB", "GB", "TB"];
+            let value = bytes;
+            let index = 0;
+
+            while (value >= 1024 && index < units.length - 1) {
+                value /= 1024;
+                index++;
+            }
+
+            return value.toFixed(2) + " " + units[index];
+        },
+
+        escapeHTML(value) {
+            return String(value ?? "").replace(
+                /[&<>"']/g,
+                character => ({
+                    "&": "&amp;",
+                    "<": "&lt;",
+                    ">": "&gt;",
+                    '"': "&quot;",
+                    "'": "&#039;"
+                })[character]
+            );
+        }
+
+    };
+
+    window.AETHRADeviceControl = DeviceControl;
+
+    const initialize = () => DeviceControl.init();
+
+    if (document.readyState === "loading") {
+        document.addEventListener(
+            "DOMContentLoaded",
+            initialize,
+            { once: true }
+        );
+    } else {
+        initialize();
+    }
+
+})();
+
+

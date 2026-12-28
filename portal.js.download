@@ -1,0 +1,525 @@
+
+/* =====================================================
+   AETHRA PORTAL SYSTEM
+   FILES + DEVICES + APP CONTROL INTEGRATION
+   Version 5.3
+   Accessibility focus management + Fantasy World
+   magical portal transitions.
+===================================================== */
+
+(() => {
+    "use strict";
+
+    const moreBtn = document.getElementById("moreBtn");
+    const hub = document.getElementById("dimensionHub");
+    const closeHubBtn = document.getElementById("closeDimensionHub");
+    const transition = document.getElementById("portalTransition");
+    const transitionText = document.getElementById("portalTransitionText");
+
+    const screens = {
+        home: document.querySelector(".dashboard"),
+        games: document.getElementById("gamesDimension"),
+        creativity: document.getElementById("creativityDimension"),
+        files: document.getElementById("filesDimension"),
+        devices: document.getElementById("devicesDimension")
+    };
+
+    if (
+        !moreBtn ||
+        !hub ||
+        !transition ||
+        !transitionText ||
+        Object.values(screens).some(screen => !screen)
+    ) {
+        console.error(
+            "AETHRA Portal: Required interface elements are missing."
+        );
+        return;
+    }
+
+    let currentView = "home";
+    let transitionTimer = null;
+
+    const labels = {
+        home: "Home",
+        games: "Games Dimension",
+        creativity: "Creativity Dimension",
+        files: "Files Dimension",
+        devices: "Device Control Center"
+    };
+
+    function getScreenHeading(view) {
+        return view === "home"
+            ? document.querySelector(".chat-heading h2")
+            : screens[view].querySelector(".dimension-heading");
+    }
+
+    // Move focus outside an interface before hiding it.
+    function moveFocusBeforeHiding(element, fallback) {
+        if (!element || !element.contains(document.activeElement)) {
+            return;
+        }
+
+        if (fallback && !element.contains(fallback)) {
+            fallback.focus({
+                preventScroll: true
+            });
+        } else {
+            document.activeElement.blur();
+        }
+    }
+
+    function setScreen(view) {
+        if (!screens[view]) return false;
+
+        const nextHeading = getScreenHeading(view);
+
+        // Focus the destination before hiding the previous screen.
+        if (nextHeading) {
+            nextHeading.focus({
+                preventScroll: true
+            });
+        }
+
+        Object.entries(screens).forEach(([name, element]) => {
+            const active = name === view;
+
+            if (!active) {
+                moveFocusBeforeHiding(element, nextHeading);
+            }
+
+            element.hidden = !active;
+            element.setAttribute("aria-hidden", String(!active));
+        });
+
+        currentView = view;
+        document.body.dataset.dimension = view;
+
+        window.scrollTo({
+            top: 0,
+            behavior: "auto"
+        });
+
+        return true;
+    }
+
+    function openHub() {
+        if (!hub.hidden) return true;
+
+        hub.hidden = false;
+        hub.setAttribute("aria-hidden", "false");
+
+        moreBtn.setAttribute("aria-expanded", "true");
+
+        requestAnimationFrame(() => {
+            hub.classList.add("is-open");
+
+            const firstPortal = hub.querySelector(
+                "[data-open-dimension]"
+            );
+
+            firstPortal?.focus({
+                preventScroll: true
+            });
+        });
+
+        return true;
+    }
+
+    function closeHub(restoreFocus = true) {
+        // Move focus out before hiding the hub.
+        moveFocusBeforeHiding(
+            hub,
+            restoreFocus ? moreBtn : null
+        );
+
+        hub.hidden = true;
+        hub.setAttribute("aria-hidden", "true");
+        hub.classList.remove("is-open");
+
+        moreBtn.setAttribute("aria-expanded", "false");
+
+        if (restoreFocus) {
+            moreBtn.focus({
+                preventScroll: true
+            });
+        }
+
+        return true;
+    }
+
+    function navigateTo(view) {
+        if (!screens[view]) {
+            console.warn(
+                "AETHRA Portal: Unknown dimension:",
+                view
+            );
+
+            return false;
+        }
+
+        if (transitionTimer) {
+            clearTimeout(transitionTimer);
+            transitionTimer = null;
+        }
+
+        // Keep focus out of the hub before hiding it.
+        closeHub(false);
+
+        transitionText.textContent = view === "home"
+            ? "Returning Home"
+            : `Entering ${labels[view]}`;
+
+        transition.hidden = false;
+
+        transition.setAttribute(
+            "aria-hidden",
+            "false"
+        );
+
+        transition.classList.remove("is-active");
+
+        void transition.offsetWidth;
+
+        transition.classList.add("is-active");
+
+        const reducedMotion = Boolean(
+            window.matchMedia &&
+            window.matchMedia(
+                "(prefers-reduced-motion: reduce)"
+            ).matches
+        );
+
+        transitionTimer = setTimeout(() => {
+            setScreen(view);
+
+            transition.classList.remove("is-active");
+            transition.hidden = true;
+
+            transition.setAttribute(
+                "aria-hidden",
+                "true"
+            );
+
+            transitionTimer = null;
+
+        }, reducedMotion ? 80 : 1250);
+
+        return true;
+    }
+
+    // =================================================
+    // PUBLIC PORTAL API
+    // Used by AETHRA App Control
+    // =================================================
+
+    window.AETHRAPortal = Object.freeze({
+
+        openHub,
+
+        closeHub,
+
+        navigateTo,
+
+        getCurrentView() {
+            return currentView;
+        }
+
+    });
+
+    // Main navigation
+    moreBtn.addEventListener("click", openHub);
+
+    closeHubBtn?.addEventListener("click", () => {
+        closeHub();
+    });
+
+    hub.querySelector("[data-close-hub]")?.addEventListener(
+        "click",
+        () => closeHub()
+    );
+
+    // Dimension buttons
+    hub.querySelectorAll("[data-open-dimension]").forEach(button => {
+        button.addEventListener("click", () => {
+            navigateTo(button.dataset.openDimension);
+        });
+    });
+
+    // Return Home buttons
+    document.querySelectorAll(".return-home-btn").forEach(button => {
+        button.addEventListener("click", () => {
+            navigateTo("home");
+        });
+    });
+
+    // Escape key
+    document.addEventListener("keydown", event => {
+        if (event.key !== "Escape") return;
+
+        const calculator = document.getElementById(
+            "aethraCalculatorOverlay"
+        );
+
+        const settings = document.getElementById(
+            "aethraSettingsOverlay"
+        );
+
+        const recents = document.getElementById(
+            "recentsPanel"
+        );
+
+        if (
+            (calculator && !calculator.hidden) ||
+            (settings && !settings.hidden) ||
+            (
+                recents &&
+                recents.getAttribute("aria-hidden") === "false"
+            )
+        ) {
+            return;
+        }
+
+        if (!hub.hidden) {
+            closeHub();
+            return;
+        }
+
+        if (currentView !== "home") {
+            navigateTo("home");
+        }
+    });
+
+    // Initialize
+    document.body.dataset.dimension = "home";
+
+    setScreen("home");
+
+    console.info(
+        "AETHRA Portal V5.3 initialized successfully."
+    );
+
+    console.info(
+        "AETHRA Portal API connected."
+    );
+
+
+
+    /* =================================================
+       FANTASY WORLD — MAGICAL PORTAL CONNECTION
+       WITH REFRESH PERSISTENCE
+       ================================================= */
+
+    const fantasyWorldPortal =
+        document.getElementById("fantasyWorldPortal");
+
+    const fantasyWorldOverlay =
+        document.getElementById("fantasyWorldOverlay");
+
+    const fantasyWorldFrame =
+        document.getElementById("fantasyWorldFrame");
+
+    const fantasyWorldTransition =
+        document.getElementById("fantasyWorldTransition");
+
+    const FANTASY_VIEW_KEY = "aethra_last_view";
+
+    let fantasyWorldTransitionBusy = false;
+    let fantasyWorldTransitionTimer = null;
+
+    function saveFantasyView(view) {
+        try {
+            localStorage.setItem(FANTASY_VIEW_KEY, view);
+        } catch (error) {
+            console.warn(
+                "[AETHRA] Could not save Fantasy World view:",
+                error
+            );
+        }
+    }
+
+    function restoreFantasyView() {
+        try {
+            const lastView = localStorage.getItem(FANTASY_VIEW_KEY);
+
+            if (lastView === "fantasy-world") {
+                fantasyWorldOverlay.hidden = false;
+                fantasyWorldFrame.focus();
+            } else {
+                fantasyWorldOverlay.hidden = true;
+            }
+        } catch (error) {
+            console.warn(
+                "[AETHRA] Could not restore Fantasy World view:",
+                error
+            );
+        }
+    }
+
+    if (
+        fantasyWorldPortal &&
+        fantasyWorldOverlay &&
+        fantasyWorldFrame
+    ) {
+
+        // =============================================
+        // MAGICAL PORTAL TRANSITION
+        // =============================================
+
+        function playFantasyWorldTransition(
+            animationClass,
+            callback
+        ) {
+            if (fantasyWorldTransitionBusy) return;
+
+            fantasyWorldTransitionBusy = true;
+
+            if (!fantasyWorldTransition) {
+                callback();
+                fantasyWorldTransitionBusy = false;
+                return;
+            }
+
+            fantasyWorldTransition.hidden = false;
+
+            fantasyWorldTransition.setAttribute(
+                "aria-hidden",
+                "false"
+            );
+
+            fantasyWorldTransition.classList.remove(
+                "fw-entering",
+                "fw-returning"
+            );
+
+            void fantasyWorldTransition.offsetWidth;
+
+            fantasyWorldTransition.classList.add(animationClass);
+
+            let finished = false;
+
+            function finishTransition() {
+                if (finished) return;
+
+                finished = true;
+
+                if (fantasyWorldTransitionTimer !== null) {
+                    clearTimeout(fantasyWorldTransitionTimer);
+                    fantasyWorldTransitionTimer = null;
+                }
+
+                fantasyWorldTransition.removeEventListener(
+                    "animationend",
+                    handleAnimationEnd
+                );
+
+                fantasyWorldTransition.classList.remove(
+                    "fw-entering",
+                    "fw-returning"
+                );
+
+                fantasyWorldTransition.hidden = true;
+
+                fantasyWorldTransition.setAttribute(
+                    "aria-hidden",
+                    "true"
+                );
+
+                callback();
+
+                fantasyWorldTransitionBusy = false;
+            }
+
+            function handleAnimationEnd(event) {
+                if (event.target !== fantasyWorldTransition) {
+                    return;
+                }
+
+                finishTransition();
+            }
+
+            fantasyWorldTransition.addEventListener(
+                "animationend",
+                handleAnimationEnd
+            );
+
+            fantasyWorldTransitionTimer = setTimeout(
+                finishTransition,
+                10000
+            );
+        }
+
+
+        // =============================================
+        // ENTER FANTASY WORLD
+        // =============================================
+
+        fantasyWorldPortal.addEventListener("click", () => {
+            if (fantasyWorldTransitionBusy) return;
+
+            saveFantasyView("fantasy-world");
+
+            playFantasyWorldTransition(
+                "fw-entering",
+                () => {
+                    fantasyWorldOverlay.hidden = false;
+                    fantasyWorldFrame.focus();
+                }
+            );
+        });
+
+
+        // =============================================
+        // RETURN TO AETHRA
+        // =============================================
+
+        window.addEventListener("message", event => {
+
+            if (
+                event.source !==
+                fantasyWorldFrame.contentWindow
+            ) {
+                return;
+            }
+
+            if (event.origin !== window.location.origin) {
+                return;
+            }
+
+            if (
+                !event.data ||
+                event.data.type !== "FANTASY_WORLD_RETURN"
+            ) {
+                return;
+            }
+
+           
+if (fantasyWorldTransitionBusy) return;
+
+playFantasyWorldTransition(
+    "fw-returning",
+    () => {
+        fantasyWorldOverlay.hidden = true;
+
+        saveFantasyView("main");
+
+        fantasyWorldPortal.focus({
+            preventScroll: true
+        });
+    }
+);
+
+        });
+
+
+        // =============================================
+        // RESTORE LAST VIEW AFTER REFRESH
+        // =============================================
+
+        restoreFantasyView();
+
+    }
+
+
+})();
+

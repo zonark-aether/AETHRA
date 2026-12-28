@@ -1,0 +1,1278 @@
+
+/* =========================================================
+   AETHRA FILES STUDIO
+   Version 6.0
+   Five Themes | Office Previews | Responsive Glass UI
+========================================================= */
+
+#filesStudioView {
+    --fs-bg: rgba(13, 10, 28, .94);
+    --fs-panel: rgba(29, 22, 53, .78);
+    --fs-card: rgba(38, 29, 68, .72);
+    --fs-border: rgba(174, 133, 255, .2);
+    --fs-text: #f4efff;
+    --fs-muted: #aaa0c5;
+    --fs-accent: #b58aff;
+    --fs-accent2: #8d55ed;
+    --fs-danger: #ff718b;
+    --fs-shadow: rgba(0, 0, 0, .25);
+
+    color: var(--fs-text);
+    width: 100%;
+    min-width: 0;
+    font-family: inherit;
+}
+
+body[data-aethra-theme="ocean"] #filesStudioView {
+    --fs-bg: rgba(5, 18, 31, .96);
+    --fs-panel: rgba(12, 39, 57, .8);
+    --fs-card: rgba(16, 53, 73, .75);
+    --fs-border: rgba(79, 205, 238, .22);
+    --fs-text: #e9fbff;
+    --fs-muted: #9bbdc9;
+    --fs-accent: #64ddf5;
+    --fs-accent2: #229ec5;
+}
+
+body[data-aethra-theme="ice"] #filesStudioView {
+    --fs-bg: rgba(12, 23, 39, .96);
+    --fs-panel: rgba(24, 44, 69, .82);
+    --fs-card: rgba(33, 58, 85, .78);
+    --fs-border: rgba(151, 211, 255, .25);
+    --fs-text: #f0f8ff;
+    --fs-muted: #afc6da;
+    --fs-accent: #a5dcff;
+    --fs-accent2: #5b9fd5;
+}
+
+body[data-aethra-theme="neon"] #filesStudioView {
+    --fs-bg: rgba(23, 9, 29, .96);
+    --fs-panel: rgba(49, 17, 54, .8);
+    --fs-card: rgba(65, 22, 68, .76);
+    --fs-border: rgba(255, 103, 225, .23);
+    --fs-text: #fff0fc;
+    --fs-muted: #d0a6c8;
+    --fs-accent: #ff8be7;
+    --fs-accent2: #d946c1;
+}
+
+body[data-aethra-theme="cosmic"] #filesStudioView {
+    --fs-bg: rgba(8, 13, 35, .96);
+    --fs-panel: rgba(20, 29, 65, .82);
+    --fs-card: rgba(27, 39, 82, .76);
+    --fs-border: rgba(113, 155, 255, .24);
+    --fs-text: #eff3ff;
+    --fs-muted: #aab7db;
+    --fs-accent: #9db7ff;
+    --fs-accent2: #647fe9;
+}
+
+#filesStudioView *,
+#filesStudioView *::before,
+#filesStudioView *::after {
+    box-sizing: border-box;
+}
+
+/* Main wrapper */
+
+#filesStudioView .files-studio {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 24px;
+    color: var(--fs-text);
+    background:
+        radial-gradient(ellipse at top right,
+            color-mix(in srgb, var(--fs-accent) 10%, transparent),
+            transparent 48%),
+        var(--fs-bg);
+    border: 1px solid var(--fs-border);
+    border-radius: 20px;
+    overflow: hidden;
+}
+
+/* Header */
+
+#filesStudioView .files-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+    margin-bottom: 24px;
+}
+
+#filesStudioView .files-eyebrow {
+    display: block;
+    color: var(--fs-accent);
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 2px;
+    margin-bottom: 8px;
+}
+
+#filesStudioView .files-heading h2 {
+    color: var(--fs-text);
+    font-size: 27px;
+    margin: 0 0 6px;
+    font-weight: 750;
+}
+
+#filesStudioView .files-heading p {
+    color: var(--fs-muted);
+    font-size: 13px;
+    margin: 0;
+}
+
+#filesStudioView .files-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+#filesStudioView .files-btn {
+    min-height: 40px;
+    padding: 0 16px;
+    border: 1px solid var(--fs-border);
+    border-radius: 10px;
+    color: var(--fs-text);
+    background: var(--fs-card);
+    font-size: 12px;
+    font-weight: 650;
+    cursor: pointer;
+    transition: .2s ease;
+}
+
+#filesStudioView .files-btn:hover {
+    border-color: var(--fs-accent);
+    transform: translateY(-1px);
+}
+
+#filesStudioView .files-btn.primary {
+    color: #fff;
+    background: linear-gradient(
+        135deg,
+        var(--fs-accent2),
+        var(--fs-accent)
+    );
+    border-color: transparent;
+}
+
+/* Storage */
+
+#filesStudioView .files-storage-card {
+    display: flex;
+    align-items: center;
+    gap: 15px;
+    padding: 17px;
+    margin-bottom: 20px;
+    border: 1px solid var(--fs-border);
+    border-radius: 14px;
+    background: var(--fs-panel);
+}
+
+#filesStudioView .files-storage-icon {
+    width: 42px;
+    height: 42px;
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    border-radius: 12px;
+    color: var(--fs-accent);
+    background: color-mix(in srgb, var(--fs-accent) 13%, transparent);
+    font-size: 22px;
+}
+
+#filesStudioView .files-storage-info {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+
+#filesStudioView .files-storage-info strong {
+    font-size: 13px;
+}
+
+#filesStudioView .files-storage-info > span {
+    color: var(--fs-muted);
+    font-size: 11px;
+}
+
+#filesStudioView .files-storage-bar {
+    width: 100%;
+    height: 5px;
+    overflow: hidden;
+    margin-top: 5px;
+    border-radius: 10px;
+    background: rgba(255,255,255,.1);
+}
+
+#filesStudioView .files-storage-bar span {
+    display: block;
+    width: 0;
+    height: 100%;
+    border-radius: inherit;
+    background: linear-gradient(
+        90deg,
+        var(--fs-accent2),
+        var(--fs-accent)
+    );
+    transition: width .3s ease;
+}
+
+#filesStudioView .files-count {
+    color: var(--fs-accent);
+    font-size: 12px;
+    white-space: nowrap;
+}
+
+/* Search */
+
+#filesStudioView .files-toolbar {
+    display: flex;
+    gap: 12px;
+    margin-bottom: 17px;
+}
+
+#filesStudioView .files-search-wrap {
+    display: flex;
+    align-items: center;
+    flex: 1;
+    gap: 10px;
+    min-width: 0;
+    padding: 0 13px;
+    border: 1px solid var(--fs-border);
+    border-radius: 10px;
+    background: var(--fs-panel);
+    color: var(--fs-accent);
+}
+
+#filesStudioView .files-search-wrap > span {
+    font-size: 23px;
+}
+
+#filesStudioView .files-search,
+#filesStudioView .files-filter {
+    height: 42px;
+    border: 0;
+    outline: none;
+    color: var(--fs-text);
+    background: transparent;
+    font: inherit;
+    font-size: 12px;
+}
+
+#filesStudioView .files-search {
+    width: 100%;
+    min-width: 0;
+}
+
+#filesStudioView .files-search::placeholder {
+    color: var(--fs-muted);
+}
+
+#filesStudioView .files-filter {
+    min-width: 175px;
+    padding: 0 12px;
+    border: 1px solid var(--fs-border);
+    border-radius: 10px;
+    background: var(--fs-panel);
+    cursor: pointer;
+}
+
+#filesStudioView .files-filter option {
+    color: #eee;
+    background: #171329;
+}
+
+/* Categories */
+
+#filesStudioView .files-categories {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 10px;
+    margin-bottom: 22px;
+}
+
+#filesStudioView .files-category {
+    min-width: 0;
+    min-height: 83px;
+    padding: 12px 8px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    color: var(--fs-muted);
+    border: 1px solid var(--fs-border);
+    border-radius: 12px;
+    background: var(--fs-panel);
+    cursor: pointer;
+    transition: .2s ease;
+}
+
+#filesStudioView .files-category:hover,
+#filesStudioView .files-category.active {
+    color: var(--fs-text);
+    border-color: var(--fs-accent);
+    background: color-mix(in srgb, var(--fs-accent) 12%, var(--fs-panel));
+}
+
+#filesStudioView .category-icon {
+    font-size: 22px;
+}
+
+#filesStudioView .files-category strong {
+    font-size: 11px;
+    font-weight: 650;
+    text-align: center;
+}
+
+#filesStudioView .files-category small {
+    color: var(--fs-accent);
+    font-size: 10px;
+}
+
+/* Library */
+
+#filesStudioView .files-list-panel {
+    padding: 17px;
+    border: 1px solid var(--fs-border);
+    border-radius: 15px;
+    background: var(--fs-panel);
+}
+
+#filesStudioView .files-list-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 17px;
+}
+
+#filesStudioView .files-list-heading h3 {
+    color: var(--fs-text);
+    font-size: 16px;
+    margin: 0 0 4px;
+}
+
+#filesStudioView .files-list-heading p {
+    color: var(--fs-muted);
+    font-size: 11px;
+    margin: 0;
+}
+
+#filesStudioView [data-files-result-count] {
+    color: var(--fs-muted);
+    font-size: 11px;
+}
+
+/* File grid */
+
+#filesStudioView .files-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+    gap: 13px;
+    min-height: 120px;
+}
+
+#filesStudioView .files-item {
+    min-width: 0;
+    overflow: hidden;
+    padding: 10px;
+    border: 1px solid var(--fs-border);
+    border-radius: 12px;
+    background: var(--fs-card);
+    transition: border-color .2s ease, transform .2s ease;
+}
+
+#filesStudioView .files-item:hover {
+    border-color: var(--fs-accent);
+    transform: translateY(-2px);
+}
+
+#filesStudioView .files-item-preview {
+    width: 100%;
+    height: 112px;
+    position: relative;
+    display: grid;
+    place-items: center;
+    overflow: hidden;
+    padding: 0;
+    border: 1px solid var(--fs-border);
+    border-radius: 9px;
+    background: rgba(0,0,0,.16);
+    cursor: pointer;
+}
+
+#filesStudioView .files-item-preview img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    padding: 5px;
+}
+
+#filesStudioView .files-file-icon {
+    font-size: 43px;
+}
+
+#filesStudioView .files-extension-label {
+    position: absolute;
+    bottom: 6px;
+    right: 6px;
+    padding: 3px 6px;
+    border-radius: 5px;
+    color: #fff;
+    background: rgba(0,0,0,.65);
+    font-size: 9px;
+    text-transform: uppercase;
+}
+
+#filesStudioView .files-item-info {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    min-width: 0;
+    padding: 11px 2px 9px;
+}
+
+#filesStudioView .files-item-info strong {
+    overflow: hidden;
+    color: var(--fs-text);
+    font-size: 12px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+#filesStudioView .files-item-info small {
+    overflow: hidden;
+    color: var(--fs-muted);
+    font-size: 10px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+#filesStudioView .files-item-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+}
+
+#filesStudioView .files-item-actions button {
+    flex: 1 1 auto;
+    min-height: 28px;
+    padding: 4px 7px;
+    border: 1px solid var(--fs-border);
+    border-radius: 6px;
+    color: var(--fs-text);
+    background: rgba(255,255,255,.045);
+    font-size: 9px;
+    cursor: pointer;
+    transition: .2s ease;
+}
+
+#filesStudioView .files-item-actions button:hover {
+    border-color: var(--fs-accent);
+    background: color-mix(in srgb, var(--fs-accent) 14%, transparent);
+}
+
+#filesStudioView .files-item-actions button.danger {
+    color: var(--fs-danger);
+}
+
+#filesStudioView .files-item-actions button.danger:hover {
+    border-color: var(--fs-danger);
+    background: rgba(255, 90, 120, .1);
+}
+
+/* List view */
+
+#filesStudioView .files-list[data-view="list"] {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+#filesStudioView .files-list[data-view="list"] .files-item {
+    display: grid;
+    grid-template-columns: 72px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 13px;
+    padding: 9px 12px;
+}
+
+#filesStudioView .files-list[data-view="list"] .files-item-preview {
+    width: 65px;
+    height: 58px;
+}
+
+#filesStudioView .files-list[data-view="list"] .files-file-icon {
+    font-size: 27px;
+}
+
+#filesStudioView .files-list[data-view="list"] .files-item-info {
+    padding: 0;
+}
+
+#filesStudioView .files-list[data-view="list"] .files-item-actions {
+    justify-content: flex-end;
+}
+
+/* Empty state */
+
+#filesStudioView .files-empty {
+    grid-column: 1 / -1;
+    min-height: 175px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 9px;
+    color: var(--fs-muted);
+    text-align: center;
+}
+
+#filesStudioView .files-empty-icon {
+    font-size: 37px;
+}
+
+#filesStudioView .files-empty strong {
+    color: var(--fs-text);
+    font-size: 14px;
+}
+
+#filesStudioView .files-empty p {
+    margin: 0;
+    font-size: 11px;
+}
+
+/* View selector */
+
+#filesStudioView .files-view-footer {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 17px;
+    padding-top: 13px;
+    border-top: 1px solid var(--fs-border);
+}
+
+#filesStudioView .files-view-footer > span {
+    color: var(--fs-muted);
+    font-size: 11px;
+}
+
+#filesStudioView .files-view-button {
+    min-height: 31px;
+    padding: 0 11px;
+    border: 1px solid var(--fs-border);
+    border-radius: 7px;
+    color: var(--fs-muted);
+    background: transparent;
+    font-size: 10px;
+    cursor: pointer;
+}
+
+#filesStudioView .files-view-button.active {
+    color: var(--fs-text);
+    border-color: var(--fs-accent);
+    background: color-mix(in srgb, var(--fs-accent) 14%, transparent);
+}
+
+/* Notes and notifications */
+
+#filesStudioView .files-storage-note {
+    margin: 15px 2px 0;
+    color: var(--fs-muted);
+    font-size: 10px;
+    line-height: 1.6;
+}
+
+#filesStudioView .files-notice {
+    margin-top: 12px;
+    padding: 11px 14px;
+    border: 1px solid var(--fs-border);
+    border-radius: 9px;
+    color: var(--fs-text);
+    background: var(--fs-card);
+    font-size: 11px;
+}
+
+#filesStudioView .files-notice[hidden] {
+    display: none;
+}
+
+#filesStudioView .files-notice.error {
+    color: #ffb1bd;
+    border-color: rgba(255, 100, 130, .4);
+    background: rgba(160, 35, 65, .13);
+}
+
+/* Preview modal */
+
+#filesStudioView .files-preview-overlay {
+    position: fixed;
+    z-index: 99999;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 22px;
+    background: rgba(3, 3, 12, .82);
+    backdrop-filter: blur(9px);
+}
+
+#filesStudioView .files-preview-window {
+    width: min(1050px, 100%);
+    height: min(800px, 92vh);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    border: 1px solid var(--fs-border);
+    border-radius: 15px;
+    background: var(--fs-bg);
+    box-shadow: 0 25px 90px var(--fs-shadow);
+}
+
+#filesStudioView .files-preview-header {
+    min-height: 53px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 0 16px;
+    border-bottom: 1px solid var(--fs-border);
+}
+
+#filesStudioView .files-preview-title {
+    overflow: hidden;
+    color: var(--fs-text);
+    font-size: 12px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+#filesStudioView .files-preview-close {
+    width: 32px;
+    height: 32px;
+    flex-shrink: 0;
+    border: 1px solid var(--fs-border);
+    border-radius: 8px;
+    color: var(--fs-text);
+    background: var(--fs-card);
+    font-size: 22px;
+    cursor: pointer;
+}
+
+#filesStudioView .files-preview-content {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    padding: 15px;
+    color: var(--fs-text);
+}
+
+#filesStudioView .files-preview-content > img {
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
+}
+
+#filesStudioView .files-preview-content iframe {
+    width: 100%;
+    height: 100%;
+    border: 0;
+    background: white;
+}
+
+#filesStudioView .files-preview-content pre {
+    width: 100%;
+    height: 100%;
+    overflow: auto;
+    margin: 0;
+    padding: 15px;
+    border-radius: 8px;
+    color: var(--fs-text);
+    background: rgba(0,0,0,.25);
+    font-size: 12px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+#filesStudioView .files-preview-loading {
+    width: 100%;
+    padding: 35px;
+    color: var(--fs-muted);
+    text-align: center;
+    font-size: 13px;
+}
+
+/* Word document */
+
+#filesStudioView .files-docx-preview {
+    width: min(850px, 100%);
+    min-height: 100%;
+    padding: 45px 55px;
+    margin: 0 auto;
+    color: #24202b;
+    background: #fff;
+    border-radius: 5px;
+    box-shadow: 0 8px 35px rgba(0,0,0,.25);
+    font-family: Arial, sans-serif;
+    font-size: 14px;
+    line-height: 1.65;
+    overflow-wrap: anywhere;
+}
+
+#filesStudioView .files-docx-preview h1,
+#filesStudioView .files-docx-preview h2,
+#filesStudioView .files-docx-preview h3,
+#filesStudioView .files-docx-preview h4 {
+    color: #211a30;
+    margin: 1.2em 0 .55em;
+}
+
+#filesStudioView .files-docx-preview p {
+    margin: 0 0 12px;
+}
+
+#filesStudioView .files-docx-preview img {
+    max-width: 100%;
+    height: auto;
+}
+
+#filesStudioView .files-docx-preview table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 15px 0;
+}
+
+#filesStudioView .files-docx-preview th,
+#filesStudioView .files-docx-preview td {
+    padding: 8px;
+    border: 1px solid #bbb;
+    text-align: left;
+}
+
+/* Office viewer */
+
+#filesStudioView .files-office-viewer {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+}
+
+#filesStudioView .files-office-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 12px 14px;
+    border: 1px solid var(--fs-border);
+    border-radius: 10px;
+    background: var(--fs-panel);
+}
+
+#filesStudioView .files-office-toolbar strong {
+    color: var(--fs-text);
+    font-size: 12px;
+}
+
+#filesStudioView .files-office-toolbar span {
+    color: var(--fs-muted);
+    font-size: 11px;
+}
+
+/* Excel and CSV */
+
+#filesStudioView .files-sheet-tabs {
+    display: flex;
+    gap: 7px;
+    overflow-x: auto;
+    padding-bottom: 4px;
+}
+
+#filesStudioView .files-sheet-tab {
+    flex-shrink: 0;
+    min-height: 33px;
+    padding: 0 13px;
+    border: 1px solid var(--fs-border);
+    border-radius: 7px;
+    color: var(--fs-muted);
+    background: var(--fs-card);
+    font-size: 11px;
+    cursor: pointer;
+}
+
+#filesStudioView .files-sheet-tab.active {
+    color: var(--fs-text);
+    border-color: var(--fs-accent);
+    background: color-mix(in srgb, var(--fs-accent) 16%, var(--fs-panel));
+}
+
+#filesStudioView .files-sheet-table-wrap {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    border: 1px solid var(--fs-border);
+    border-radius: 9px;
+    background: #fff;
+}
+
+#filesStudioView .files-sheet-table {
+    width: 100%;
+    border-collapse: collapse;
+    color: #25212d;
+    background: #fff;
+    font-family: Arial, sans-serif;
+    font-size: 12px;
+}
+
+#filesStudioView .files-sheet-table th,
+#filesStudioView .files-sheet-table td {
+    min-width: 85px;
+    max-width: 320px;
+    padding: 9px 11px;
+    border: 1px solid #d8d8df;
+    text-align: left;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+#filesStudioView .files-sheet-table th {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    color: #272033;
+    background: #eeeaf5;
+    font-weight: 700;
+}
+
+/* PowerPoint */
+
+#filesStudioView .files-pptx-viewer {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 15px;
+    width: 100%;
+}
+
+#filesStudioView .files-pptx-stage {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 12px;
+    border: 1px solid var(--fs-border);
+    border-radius: 10px;
+    background: rgba(0,0,0,.18);
+}
+
+#filesStudioView .files-pptx-slide {
+    position: relative;
+    width: min(100%, 900px);
+    overflow: hidden;
+    background: #fff;
+    box-shadow: 0 8px 30px rgba(0,0,0,.3);
+}
+
+#filesStudioView .files-pptx-element {
+    position: absolute;
+    overflow: hidden;
+    font-family: Arial, sans-serif;
+    line-height: 1.2;
+}
+
+#filesStudioView .files-pptx-element img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+}
+
+#filesStudioView .files-pptx-controls {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 14px;
+    width: 100%;
+}
+
+#filesStudioView .files-pptx-controls button {
+    min-height: 35px;
+    padding: 0 14px;
+    border: 1px solid var(--fs-border);
+    border-radius: 8px;
+    color: var(--fs-text);
+    background: var(--fs-card);
+    font-size: 11px;
+    cursor: pointer;
+}
+
+#filesStudioView .files-pptx-controls button:hover:not(:disabled) {
+    border-color: var(--fs-accent);
+}
+
+#filesStudioView .files-pptx-controls button:disabled {
+    opacity: .4;
+    cursor: not-allowed;
+}
+
+#filesStudioView [data-slide-counter] {
+    color: var(--fs-muted);
+    font-size: 11px;
+}
+
+/* Fallback message */
+
+#filesStudioView .files-preview-message {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 14px;
+    max-width: 420px;
+    margin: auto;
+    text-align: center;
+}
+
+#filesStudioView .files-preview-file-icon {
+    font-size: 55px;
+}
+
+#filesStudioView .files-preview-message p {
+    color: var(--fs-muted);
+    font-size: 13px;
+    line-height: 1.6;
+}
+
+#filesStudioView .files-preview-message button {
+    padding: 10px 17px;
+    border: 0;
+    border-radius: 8px;
+    color: white;
+    background: var(--fs-accent2);
+    cursor: pointer;
+}
+
+/* Responsive */
+
+@media (max-width: 760px) {
+    #filesStudioView .files-studio {
+        padding: 16px;
+    }
+
+    #filesStudioView .files-header {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+
+    #filesStudioView .files-actions {
+        width: 100%;
+    }
+
+    #filesStudioView .files-categories {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    #filesStudioView .files-list[data-view="list"] .files-item {
+        grid-template-columns: 58px minmax(0, 1fr);
+    }
+
+    #filesStudioView .files-list[data-view="list"] .files-item-preview {
+        width: 55px;
+        height: 52px;
+    }
+
+    #filesStudioView .files-list[data-view="list"] .files-item-actions {
+        grid-column: 1 / -1;
+        justify-content: flex-start;
+    }
+
+    #filesStudioView .files-docx-preview {
+        padding: 25px 20px;
+    }
+}
+
+@media (max-width: 480px) {
+    #filesStudioView .files-toolbar {
+        flex-direction: column;
+    }
+
+    #filesStudioView .files-filter {
+        width: 100%;
+    }
+
+    #filesStudioView .files-categories {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    #filesStudioView .files-list {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    #filesStudioView .files-list-panel {
+        padding: 11px;
+    }
+
+    #filesStudioView .files-item-actions button {
+        font-size: 9px;
+    }
+
+    #filesStudioView .files-view-footer {
+        flex-wrap: wrap;
+    }
+
+    #filesStudioView .files-preview-overlay {
+        padding: 7px;
+    }
+
+    #filesStudioView .files-preview-window {
+        height: 95vh;
+    }
+
+    #filesStudioView .files-preview-content {
+        padding: 8px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #filesStudioView *,
+    #filesStudioView *::before,
+    #filesStudioView *::after {
+        scroll-behavior: auto !important;
+        transition: none !important;
+        animation: none !important;
+    }
+}
+
+
+
+/* =========================================================
+   PREVIEW WINDOW CONTROLS
+   Version 7.1
+========================================================= */
+
+#filesStudioView .files-preview-window-controls {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 7px;
+    flex-shrink: 0;
+}
+
+#filesStudioView .files-preview-window-controls button {
+    width: 33px;
+    height: 32px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: 1px solid var(--fs-border);
+    border-radius: 8px;
+    color: var(--fs-text);
+    background: var(--fs-card);
+    font-family: inherit;
+    font-size: 16px;
+    line-height: 1;
+    cursor: pointer;
+    transition:
+        background .2s ease,
+        border-color .2s ease,
+        transform .2s ease;
+}
+
+#filesStudioView .files-preview-window-controls button:hover {
+    border-color: var(--fs-accent);
+    background: color-mix(
+        in srgb,
+        var(--fs-accent) 18%,
+        var(--fs-card)
+    );
+}
+
+#filesStudioView .files-preview-window-controls button:active {
+    transform: scale(.94);
+}
+
+#filesStudioView .files-preview-window-controls [data-preview-close]:hover {
+    color: #fff;
+    border-color: #ff718b;
+    background: rgba(255, 75, 110, .75);
+}
+
+/* Maximized preview */
+
+#filesStudioView .files-preview-window.is-maximized {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    max-height: none;
+    border-radius: 0;
+}
+
+/* Minimized preview */
+
+#filesStudioView .files-preview-window.is-minimized {
+    width: min(380px, calc(100vw - 20px));
+    height: auto;
+    min-height: 53px;
+    align-self: flex-end;
+    margin-left: auto;
+    margin-right: 0;
+    border-radius: 12px;
+}
+
+#filesStudioView .files-preview-window.is-minimized .files-preview-content {
+    display: none;
+}
+
+#filesStudioView .files-preview-window.is-minimized .files-preview-restore {
+    display: block;
+}
+
+/* Restore button */
+
+#filesStudioView .files-preview-restore {
+    display: none;
+    width: 100%;
+    min-height: 42px;
+    padding: 9px 14px;
+    border: 0;
+    border-top: 1px solid var(--fs-border);
+    color: var(--fs-text);
+    background: var(--fs-panel);
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 650;
+    cursor: pointer;
+    transition: background .2s ease;
+}
+
+#filesStudioView .files-preview-restore:hover {
+    background: color-mix(
+        in srgb,
+        var(--fs-accent) 15%,
+        var(--fs-panel)
+    );
+}
+
+/* Better preview sizing */
+
+#filesStudioView .files-preview-window.is-maximized .files-preview-content {
+    flex: 1;
+    min-height: 0;
+}
+
+#filesStudioView .files-preview-window.is-maximized .files-docx-preview {
+    width: min(1100px, 100%);
+}
+
+/* Keyboard focus */
+
+#filesStudioView .files-preview-window-controls button:focus-visible,
+#filesStudioView .files-preview-restore:focus-visible {
+    outline: 2px solid var(--fs-accent);
+    outline-offset: 3px;
+}
+
+/* Small screens */
+
+@media (max-width: 480px) {
+    #filesStudioView .files-preview-window-controls {
+        gap: 4px;
+    }
+
+    #filesStudioView .files-preview-window-controls button {
+        width: 30px;
+        height: 30px;
+    }
+
+    #filesStudioView .files-preview-window.is-minimized {
+        width: min(100%, 380px);
+    }
+}
+
+
+/* =========================================================
+   AETHRA FILES STUDIO 7.2
+   Improved Word and Excel Preview
+========================================================= */
+
+/* Word document preview */
+
+.files-docx-preview {
+    width: 100%;
+    min-height: 100%;
+    overflow: auto;
+    padding: 24px;
+    box-sizing: border-box;
+    background: #252535;
+}
+
+.files-docx-preview .docx-wrapper {
+    background: #252535 !important;
+    padding: 20px !important;
+}
+
+.files-docx-preview .docx {
+    margin: 0 auto 24px !important;
+    box-shadow: 0 5px 25px rgba(0, 0, 0, 0.35);
+}
+
+/* Keep Word page content readable */
+
+.files-docx-preview .docx table {
+    border-collapse: collapse;
+}
+
+.files-docx-preview .docx img {
+    max-width: 100%;
+    height: auto;
+}
+
+/* Excel preview */
+
+.files-sheet-table-wrap {
+    width: 100%;
+    max-width: 100%;
+    overflow: auto;
+}
+
+.files-sheet-table {
+    border-collapse: collapse;
+    width: max-content;
+    min-width: 100%;
+    background: #ffffff;
+    color: #202020;
+}
+
+.files-sheet-table td,
+.files-sheet-table th {
+    min-width: 55px;
+    padding: 7px 9px;
+    border: 1px solid #b8b8b8;
+    vertical-align: middle;
+    box-sizing: border-box;
+}
+
+.files-sheet-table td {
+    white-space: pre-wrap;
+}
+
+.files-sheet-table tr {
+    height: auto;
+}
+
+
+

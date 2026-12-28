@@ -1,0 +1,627 @@
+/* =====================================================
+   AETHRA CREATIVITY DIMENSION
+   Version 1.0
+   Creative Studio Panels + Five Dynamic Themes
+===================================================== */
+
+/* =====================================================
+   THEME VARIABLES
+===================================================== */
+
+#creativityDimension {
+    --creative-accent: #a66bff;
+    --creative-light: #dfcaff;
+    --creative-border: rgba(177, 132, 255, .28);
+    --creative-panel: rgba(25, 19, 42, .78);
+    --creative-input: rgba(8, 7, 19, .72);
+    --creative-text: #f5f1ff;
+    --creative-muted: #a99abd;
+}
+
+/* CLASSIC */
+
+body[data-aethra-theme="classic"] #creativityDimension {
+    --creative-accent: #a66bff;
+    --creative-light: #dfcaff;
+    --creative-border: rgba(177, 132, 255, .30);
+    --creative-panel: rgba(25, 19, 42, .82);
+    --creative-input: rgba(8, 7, 19, .78);
+    --creative-text: #f5f1ff;
+    --creative-muted: #a99abd;
+}
+
+/* MIDNIGHT OCEAN */
+
+body[data-aethra-theme="ocean"] #creativityDimension {
+    --creative-accent: #35c9ee;
+    --creative-light: #c1f4ff;
+    --creative-border: rgba(53, 201, 238, .30);
+    --creative-panel: rgba(7, 30, 49, .88);
+    --creative-input: rgba(3, 17, 31, .82);
+    --creative-text: #e9faff;
+    --creative-muted: #9ac9dc;
+}
+
+/* ICE CRYSTAL */
+
+body[data-aethra-theme="ice"] #creativityDimension {
+    --creative-accent: #438fb7;
+    --creative-light: #c8efff;
+    --creative-border: rgba(67, 143, 183, .35);
+    --creative-panel: rgba(235, 246, 252, .94);
+    --creative-input: rgba(255, 255, 255, .85);
+    --creative-text: #123b50;
+    --creative-muted: #456b80;
+}
+
+/* HOLOGRAPHIC NEON */
+
+body[data-aethra-theme="neon"] #creativityDimension {
+    --creative-accent: #ec55f6;
+    --creative-light: #ffd0ff;
+    --creative-border: rgba(236, 85, 246, .34);
+    --creative-panel: rgba(30, 9, 43, .88);
+    --creative-input: rgba(13, 4, 24, .84);
+    --creative-text: #fff1ff;
+    --creative-muted: #d0a4d9;
+}
+
+/* COSMIC */
+
+body[data-aethra-theme="cosmic"] #creativityDimension {
+    --creative-accent: #00cfff;
+    --creative-light: #a8efff;
+    --creative-border: rgba(0, 207, 255, .32);
+    --creative-panel: rgba(5, 15, 32, .90);
+    --creative-input: rgba(2, 8, 20, .84);
+    --creative-text: #eafaff;
+    --creative-muted: #9abed0;
+}
+
+/* =====================================================
+   MAIN CREATIVITY LAYOUT
+===================================================== */
+
+#creativityDimension {
+    width: 100%;
+    min-width: 0;
+    padding-bottom: 30px;
+    color: var(--creative-text);
+}
+
+#creativityDimension .dimension-heading {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 20px;
+    flex-wrap: wrap;
+
+    padding: 22px;
+    margin-bottom: 20px;
+
+    border: 1px solid var(--creative-border);
+    border-radius: 20px;
+
+    background: var(--creative-panel);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+}
+
+#creativityDimension .dimension-heading h2 {
+    color: var(--creative-text);
+}
+
+#creativityDimension .dimension-heading p {
+    color: var(--creative-muted);
+}
+
+#creativityDimension .productivity-panel {
+    width: 100%;
+    max-width: 1400px;
+    margin: 0 auto;
+
+    border-color: var(--creative-border);
+    background: var(--creative-panel);
+}
+
+#creativityDimension .workspace-heading h2,
+#creativityDimension .workspace-toolbar h3 {
+    color: var(--creative-text);
+}
+
+#creativityDimension .workspace-heading p,
+#creativityDimension .workspace-toolbar p {
+    color: var(--creative-muted);
+}
+
+/* =====================================================
+   CREATIVE TABS
+===================================================== */
+
+.creativity-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 9px;
+    align-items: center;
+}
+
+.creativity-tabs .workspace-tab {
+    padding: 10px 14px;
+    border: 1px solid var(--creative-border);
+    border-radius: 10px;
+
+    color: var(--creative-muted);
+    background: transparent;
+
+    font-size: 12px;
+    transition: .2s ease;
+}
+
+.creativity-tabs .workspace-tab:hover,
+.creativity-tabs .workspace-tab.active {
+    color: var(--creative-light);
+    border-color: var(--creative-accent);
+
+    background: color-mix(
+        in srgb,
+        var(--creative-accent) 15%,
+        transparent
+    );
+
+    box-shadow: 0 0 13px color-mix(
+        in srgb,
+        var(--creative-accent) 12%,
+        transparent
+    );
+}
+
+.creativity-tabs .calculator-launch-tab {
+    color: var(--creative-light);
+
+    border-color: var(--creative-accent);
+
+    background: color-mix(
+        in srgb,
+        var(--creative-accent) 18%,
+        transparent
+    );
+
+    font-weight: 700;
+}
+
+.creativity-tabs .calculator-launch-tab:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 0 18px color-mix(
+        in srgb,
+        var(--creative-accent) 25%,
+        transparent
+    );
+}
+
+/* =====================================================
+   STUDIO HEADINGS
+===================================================== */
+
+.studio-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 15px;
+    flex-wrap: wrap;
+
+    margin: 10px 0 20px;
+}
+
+.studio-heading h3 {
+    margin-top: 7px;
+    color: var(--creative-text);
+    font-size: 21px;
+}
+
+.studio-heading p {
+    margin-top: 7px;
+    color: var(--creative-muted);
+    font-size: 12px;
+    line-height: 1.6;
+}
+
+.studio-kicker {
+    color: var(--creative-accent);
+    font-size: 9px;
+    font-weight: 800;
+    letter-spacing: 2px;
+}
+
+/* =====================================================
+   STATUS LABELS
+===================================================== */
+
+.studio-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+
+    padding: 8px 11px;
+
+    border: 1px solid var(--creative-border);
+    border-radius: 20px;
+
+    font-size: 8px;
+    font-weight: 800;
+    letter-spacing: 1px;
+}
+
+.studio-status::before {
+    content: "";
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+}
+
+.studio-status.ready {
+    color: #69dba0;
+    background: rgba(42, 155, 99, .10);
+}
+
+.studio-status.ready::before {
+    background: #69dba0;
+    box-shadow: 0 0 8px #69dba0;
+}
+
+.studio-status.pending {
+    color: #e7bd80;
+    background: rgba(179, 125, 48, .10);
+}
+
+.studio-status.pending::before {
+    background: #e7bd80;
+    box-shadow: 0 0 8px #e7bd80;
+}
+
+/* =====================================================
+   STUDIO CARDS
+===================================================== */
+
+.studio-card {
+    width: 100%;
+    padding: 21px;
+
+    border: 1px solid var(--creative-border);
+    border-radius: 15px;
+
+    background: color-mix(
+        in srgb,
+        var(--creative-panel) 75%,
+        transparent
+    );
+
+    box-shadow: inset 0 1px rgba(255,255,255,.035);
+}
+
+.studio-editor-card {
+    display: flex;
+    flex-direction: column;
+    gap: 11px;
+}
+
+.studio-card label {
+    display: block;
+    margin: 10px 0 7px;
+
+    color: var(--creative-light);
+    font-size: 11px;
+    font-weight: 700;
+}
+
+/* =====================================================
+   STUDIO INPUTS
+===================================================== */
+
+#creativityDimension .studio-card input,
+#creativityDimension .studio-card textarea,
+#creativityDimension .studio-card select {
+    width: 100%;
+    padding: 12px 13px;
+
+    border: 1px solid var(--creative-border);
+    border-radius: 9px;
+
+    outline: none;
+
+    color: var(--creative-text);
+    background: var(--creative-input);
+
+    font-family: inherit;
+    font-size: 13px;
+
+    transition: .2s ease;
+}
+
+#creativityDimension .studio-card textarea {
+    min-height: 110px;
+    resize: vertical;
+    line-height: 1.7;
+}
+
+#creativityDimension .studio-card input:focus,
+#creativityDimension .studio-card textarea:focus,
+#creativityDimension .studio-card select:focus {
+    border-color: var(--creative-accent);
+
+    box-shadow: 0 0 13px color-mix(
+        in srgb,
+        var(--creative-accent) 20%,
+        transparent
+    );
+}
+
+#creativityDimension .studio-card input::placeholder,
+#creativityDimension .studio-card textarea::placeholder {
+    color: var(--creative-muted);
+    opacity: .7;
+}
+
+/* =====================================================
+   STUDIO ACTION BUTTONS
+===================================================== */
+
+.studio-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 9px;
+
+    margin-top: 14px;
+}
+
+.studio-actions button {
+    min-height: 38px;
+    padding: 9px 14px;
+
+    border: 1px solid var(--creative-border);
+    border-radius: 9px;
+
+    font-family: inherit;
+    font-size: 11px;
+    font-weight: 700;
+
+    cursor: pointer;
+    transition: .2s ease;
+}
+
+.studio-actions .workspace-primary {
+    color: var(--creative-text);
+    border-color: var(--creative-accent);
+
+    background: color-mix(
+        in srgb,
+        var(--creative-accent) 27%,
+        transparent
+    );
+}
+
+.studio-actions .workspace-secondary {
+    color: var(--creative-text);
+    background: var(--creative-input);
+}
+
+.studio-actions button:hover {
+    transform: translateY(-2px);
+    border-color: var(--creative-accent);
+}
+
+/* =====================================================
+   STUDIO NOTICES
+===================================================== */
+
+.studio-notice {
+    margin-top: 17px;
+    padding: 12px 14px;
+
+    border-left: 3px solid var(--creative-accent);
+    border-radius: 7px;
+
+    color: var(--creative-muted);
+
+    background: color-mix(
+        in srgb,
+        var(--creative-accent) 7%,
+        transparent
+    );
+
+    font-size: 10px;
+    line-height: 1.7;
+}
+
+/* =====================================================
+   SPREADSHEET STUDIO
+===================================================== */
+
+.spreadsheet-wrap {
+    width: 100%;
+    margin-top: 18px;
+    overflow-x: auto;
+
+    border: 1px solid var(--creative-border);
+    border-radius: 10px;
+}
+
+.creative-spreadsheet {
+    width: 100%;
+    min-width: 420px;
+
+    border-collapse: collapse;
+    background: var(--creative-input);
+}
+
+.creative-spreadsheet td,
+.creative-spreadsheet th {
+    min-width: 100px;
+    padding: 0;
+
+    border: 1px solid var(--creative-border);
+}
+
+.creative-spreadsheet th {
+    padding: 10px;
+
+    color: var(--creative-light);
+    background: color-mix(
+        in srgb,
+        var(--creative-accent) 17%,
+        transparent
+    );
+
+    font-size: 10px;
+}
+
+.creative-spreadsheet input {
+    width: 100%;
+    min-width: 85px;
+
+    padding: 10px !important;
+
+    border: none !important;
+    border-radius: 0 !important;
+
+    color: var(--creative-text) !important;
+    background: transparent !important;
+
+    font-size: 11px !important;
+}
+
+.creative-spreadsheet input:focus {
+    outline: 2px solid var(--creative-accent) !important;
+    outline-offset: -2px;
+}
+
+/* =====================================================
+   PRESENTATION STUDIO
+===================================================== */
+
+.presentation-slides {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+
+    margin-top: 18px;
+}
+
+.presentation-slide-card {
+    position: relative;
+
+    padding: 16px;
+
+    border: 1px solid var(--creative-border);
+    border-radius: 12px;
+
+    background: var(--creative-input);
+}
+
+.presentation-slide-card h4 {
+    margin-bottom: 12px;
+
+    color: var(--creative-light);
+    font-size: 12px;
+    letter-spacing: .7px;
+}
+
+.presentation-slide-card label {
+    display: block;
+    margin: 10px 0 6px;
+
+    color: var(--creative-muted);
+    font-size: 10px;
+}
+
+/* =====================================================
+   WORKSPACE VIEW VISIBILITY
+===================================================== */
+
+#creativityDimension .workspace-view[hidden],
+#creativityDimension .workspace-form[hidden] {
+    display: none !important;
+}
+
+#creativityDimension .workspace-view {
+    min-width: 0;
+}
+
+/* =====================================================
+   ACCESSIBILITY
+===================================================== */
+
+#creativityDimension button:focus-visible,
+#creativityDimension input:focus-visible,
+#creativityDimension textarea:focus-visible,
+#creativityDimension select:focus-visible {
+    outline: 2px solid var(--creative-accent);
+    outline-offset: 3px;
+}
+
+/* =====================================================
+   RESPONSIVE DESIGN
+===================================================== */
+
+@media (max-width: 760px) {
+
+    #creativityDimension .productivity-panel {
+        padding: 17px;
+    }
+
+    .creativity-tabs {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .creativity-tabs .workspace-tab {
+        width: 100%;
+        min-height: 40px;
+        padding: 9px;
+        font-size: 10px;
+        white-space: normal;
+    }
+
+    .studio-card {
+        padding: 15px;
+    }
+
+    .studio-heading {
+        align-items: flex-start;
+    }
+
+}
+
+@media (max-width: 430px) {
+
+    #creativityDimension .dimension-heading {
+        padding: 16px;
+    }
+
+    .studio-actions {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .studio-actions button {
+        width: 100%;
+    }
+
+}
+
+/* =====================================================
+   REDUCED MOTION
+===================================================== */
+
+@media (prefers-reduced-motion: reduce) {
+
+    #creativityDimension *,
+    #creativityDimension *::before,
+    #creativityDimension *::after {
+        transition: none !important;
+        animation: none !important;
+    }
+
+}
+
+

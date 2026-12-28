@@ -1,0 +1,1198 @@
+
+/* =====================================
+   AETHRA STORAGE SYSTEM
+   IndexedDB - Version 7
+   Persistent Personal Memory Upgrade
+===================================== */
+
+const AethraStorage = (() => {
+
+    const DB_NAME = "aethra_db";
+    const DB_VERSION = 7;
+
+    const LEGACY_KEY = "aethra_recent_messages_v1";
+    const MIGRATION_KEY = "legacy_messages_imported_v1";
+
+    let db = null;
+
+    /* =====================================
+       UTILITIES
+    ===================================== */
+
+    function createId() {
+        if (globalThis.crypto?.randomUUID) {
+            return globalThis.crypto.randomUUID();
+        }
+
+        return "aethra_" + Date.now() + "_" +
+            Math.random().toString(36).slice(2);
+    }
+
+    function ensureDatabase() {
+        if (!db) {
+            throw new Error("AETHRA database is not initialized.");
+        }
+    }
+
+    function transactionPromise(transaction) {
+        return new Promise((resolve, reject) => {
+            transaction.oncomplete = () => resolve(true);
+            transaction.onerror = () => reject(transaction.error);
+            transaction.onabort = () => reject(
+                transaction.error ||
+                new Error("Database transaction aborted.")
+            );
+        });
+    }
+
+    /* =====================================
+       DATABASE INITIALIZATION
+    ===================================== */
+
+    function openDatabase() {
+        return new Promise((resolve, reject) => {
+
+            const request = indexedDB.open(DB_NAME, DB_VERSION);
+
+            request.onupgradeneeded = event => {
+
+                const database = event.target.result;
+
+                if (!database.objectStoreNames.contains("conversations")) {
+                    const store = database.createObjectStore(
+                        "conversations",
+                        { keyPath: "id" }
+                    );
+
+                    store.createIndex(
+                        "updatedAt",
+                        "updatedAt",
+                        { unique: false }
+                    );
+                }
+
+                if (!database.objectStoreNames.contains("messages")) {
+                    const store = database.createObjectStore(
+                        "messages",
+                        { keyPath: "id" }
+                    );
+
+                    store.createIndex(
+                        "conversationId",
+                        "conversationId",
+                        { unique: false }
+                    );
+                }
+
+                if (!database.objectStoreNames.contains("projects")) {
+                    database.createObjectStore(
+                        "projects",
+                        { keyPath: "id" }
+                    );
+                }
+
+                if (!database.objectStoreNames.contains("meta")) {
+                    database.createObjectStore(
+                        "meta",
+                        { keyPath: "key" }
+                    );
+                }
+
+                if (!database.objectStoreNames.contains("pendingMessages")) {
+                    const store = database.createObjectStore(
+                        "pendingMessages",
+                        { keyPath: "id" }
+                    );
+
+                    store.createIndex(
+                        "createdAt",
+                        "createdAt",
+                        { unique: false }
+                    );
+
+                    store.createIndex(
+                        "conversationId",
+                        "conversationId",
+                        { unique: false }
+                    );
+                }
+
+                // Knowledge Library.
+                if (!database.objectStoreNames.contains("knowledge")) {
+                    const store = database.createObjectStore(
+                        "knowledge",
+                        { keyPath: "id" }
+                    );
+
+                    store.createIndex("category", "category", {
+                        unique: false
+                    });
+
+                    store.createIndex("updatedAt", "updatedAt", {
+                        unique: false
+                    });
+                }
+
+                // Productivity stores.
+                [
+                    "notes",
+                    "tasks",
+                    "events",
+                    "documents"
+                ].forEach(name => {
+
+                    if (!database.objectStoreNames.contains(name)) {
+                        const store = database.createObjectStore(
+                            name,
+                            { keyPath: "id" }
+                        );
+
+                        store.createIndex(
+                            "updatedAt",
+                            "updatedAt",
+                            { unique: false }
+                        );
+                    }
+                });
+
+                // Personal Memory Store - Version 7.
+                // Completely separate from conversations and knowledge.
+                if (!database.objectStoreNames.contains("personalMemory")) {
+
+                    const store = database.createObjectStore(
+                        "personalMemory",
+                        { keyPath: "id" }
+                    );
+
+                    store.createIndex(
+                        "updatedAt",
+                        "updatedAt",
+                        { unique: false }
+                    );
+
+                    store.createIndex(
+                        "createdAt",
+                        "createdAt",
+                        { unique: false }
+                    );
+                }
+            };
+
+            request.onsuccess = () => {
+
+                db = request.result;
+
+                db.onversionchange = () => {
+                    db.close();
+                    db = null;
+                };
+
+                resolve(db);
+            };
+
+            request.onerror = () => reject(request.error);
+
+            request.onblocked = () => {
+                console.warn(
+                    "AETHRA database upgrade is blocked by another open tab. Close other AETHRA tabs and refresh."
+                );
+            };
+        });
+    }
+
+    /* =====================================
+       LEGACY MESSAGE MIGRATION
+    ===================================== */
+
+    async function migrateLegacyMessages() {
+
+        let oldMessages = [];
+
+        try {
+            oldMessages = JSON.parse(
+                localStorage.getItem(LEGACY_KEY) || "[]"
+            );
+        } catch (error) {
+            console.warn(
+                "Could not read legacy messages:",
+                error
+            );
+
+            return false;
+        }
+
+        if (!Array.isArray(oldMessages) || oldMessages.length === 0) {
+            return false;
+        }
+
+        return new Promise((resolve, reject) => {
+
+            const transaction = db.transaction(
+                ["conversations", "messages", "meta"],
+                "readwrite"
+            );
+
+            const conversations =
+                transaction.objectStore("conversations");
+
+            const messages =
+                transaction.objectStore("messages");
+
+            const meta =
+                transaction.objectStore("meta");
+
+            let imported = false;
+
+            const markerRequest = meta.get(MIGRATION_KEY);
+
+            markerRequest.onsuccess = () => {
+
+                if (markerRequest.result) return;
+
+                const now = Date.now();
+                const conversationId = createId();
+
+                conversations.put({
+                    id: conversationId,
+                    title: "Imported conversation",
+                    projectId: null,
+                    createdAt: now,
+                    updatedAt: now,
+                    source: "localStorage"
+                });
+
+                oldMessages.forEach(item => {
+
+                    if (
+                        !item ||
+                        typeof item.text !== "string" ||
+                        typeof item.sender !== "string"
+                    ) {
+                        return;
+                    }
+
+                    messages.put({
+                        id: createId(),
+                        conversationId,
+                        text: item.text,
+                        sender: item.sender,
+                        createdAt: now,
+                        imported: true
+                    });
+
+                    imported = true;
+                });
+
+                meta.put({
+                    key: MIGRATION_KEY,
+                    completedAt: now
+                });
+            };
+
+            transaction.oncomplete = () => resolve(imported);
+            transaction.onerror = () => reject(transaction.error);
+            transaction.onabort = () => reject(transaction.error);
+        });
+    }
+
+    async function init() {
+        try {
+
+            await openDatabase();
+
+            const imported = await migrateLegacyMessages();
+
+            console.log(
+                "AETHRA storage is ready. Database version:",
+                DB_VERSION
+            );
+
+            return {
+                success: true,
+                imported,
+                version: DB_VERSION
+            };
+
+        } catch (error) {
+
+            console.error(
+                "AETHRA storage initialization failed:",
+                error
+            );
+
+            return {
+                success: false,
+                error
+            };
+        }
+    }
+
+    /* =====================================
+       CONVERSATIONS
+    ===================================== */
+
+    function createConversation(title = "New conversation") {
+
+        ensureDatabase();
+
+        return new Promise((resolve, reject) => {
+
+            const now = Date.now();
+
+            const conversation = {
+                id: createId(),
+                title,
+                projectId: null,
+                createdAt: now,
+                updatedAt: now
+            };
+
+            const transaction = db.transaction(
+                "conversations",
+                "readwrite"
+            );
+
+            transaction.objectStore("conversations").add(conversation);
+
+            transaction.oncomplete = () => resolve(conversation);
+            transaction.onerror = () => reject(transaction.error);
+            transaction.onabort = () => reject(transaction.error);
+        });
+    }
+
+    function getAllConversations() {
+
+        ensureDatabase();
+
+        return new Promise((resolve, reject) => {
+
+            const transaction = db.transaction(
+                "conversations",
+                "readonly"
+            );
+
+            const request = transaction
+                .objectStore("conversations")
+                .getAll();
+
+            request.onsuccess = () => {
+
+                const results = request.result || [];
+
+                results.sort(
+                    (a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)
+                );
+
+                resolve(results);
+            };
+
+            request.onerror = () => reject(request.error);
+        });
+    }
+
+    function renameConversation(conversationId, title) {
+
+        ensureDatabase();
+
+        return new Promise((resolve, reject) => {
+
+            const transaction = db.transaction(
+                "conversations",
+                "readwrite"
+            );
+
+            const store = transaction.objectStore("conversations");
+            const request = store.get(conversationId);
+
+            request.onsuccess = () => {
+
+                const conversation = request.result;
+
+                if (conversation) {
+                    conversation.title = title;
+                    conversation.updatedAt = Date.now();
+                    store.put(conversation);
+                }
+            };
+
+            transaction.oncomplete = () => resolve(true);
+            transaction.onerror = () => reject(transaction.error);
+            transaction.onabort = () => reject(transaction.error);
+        });
+    }
+
+    /* =====================================
+       CHAT MESSAGES
+    ===================================== */
+
+    function saveMessage(conversationId, text, sender) {
+
+        ensureDatabase();
+
+        return new Promise((resolve, reject) => {
+
+            const now = Date.now();
+
+            const transaction = db.transaction(
+                ["messages", "conversations"],
+                "readwrite"
+            );
+
+            const messages = transaction.objectStore("messages");
+            const conversations = transaction.objectStore("conversations");
+
+            const message = {
+                id: createId(),
+                conversationId,
+                text,
+                sender,
+                createdAt: now
+            };
+
+            messages.add(message);
+
+            const request = conversations.get(conversationId);
+
+            request.onsuccess = () => {
+
+                const conversation = request.result;
+
+                if (conversation) {
+                    conversation.updatedAt = now;
+                    conversations.put(conversation);
+                }
+            };
+
+            transaction.oncomplete = () => resolve(message);
+            transaction.onerror = () => reject(transaction.error);
+            transaction.onabort = () => reject(transaction.error);
+        });
+    }
+
+    function getMessages(conversationId) {
+
+        ensureDatabase();
+
+        return new Promise((resolve, reject) => {
+
+            const transaction = db.transaction(
+                "messages",
+                "readonly"
+            );
+
+            const index = transaction
+                .objectStore("messages")
+                .index("conversationId");
+
+            const request = index.getAll(conversationId);
+
+            request.onsuccess = () => {
+
+                const results = request.result || [];
+
+                results.sort(
+                    (a, b) => (a.createdAt || 0) - (b.createdAt || 0)
+                );
+
+                resolve(results);
+            };
+
+            request.onerror = () => reject(request.error);
+        });
+    }
+
+    /* =====================================
+       DELETE CONVERSATION
+       Removes associated messages and
+       pending messages only.
+       Personal memories are preserved.
+    ===================================== */
+
+    function deleteConversation(conversationId) {
+
+        ensureDatabase();
+
+        return new Promise((resolve, reject) => {
+
+            const transaction = db.transaction(
+                ["conversations", "messages", "pendingMessages"],
+                "readwrite"
+            );
+
+            const conversations =
+                transaction.objectStore("conversations");
+
+            const messages =
+                transaction.objectStore("messages");
+
+            const pendingMessages =
+                transaction.objectStore("pendingMessages");
+
+            function deleteByConversation(store) {
+
+                const index = store.index("conversationId");
+
+                const request = index.openCursor(
+                    IDBKeyRange.only(conversationId)
+                );
+
+                request.onsuccess = () => {
+
+                    const cursor = request.result;
+
+                    if (cursor) {
+                        cursor.delete();
+                        cursor.continue();
+                    }
+                };
+            }
+
+            deleteByConversation(messages);
+            deleteByConversation(pendingMessages);
+
+            conversations.delete(conversationId);
+
+            transaction.oncomplete = () => resolve(true);
+            transaction.onerror = () => reject(transaction.error);
+            transaction.onabort = () => reject(transaction.error);
+        });
+    }
+
+    /* =====================================
+       PROJECTS
+    ===================================== */
+
+    function createProject(name) {
+
+        ensureDatabase();
+
+        return new Promise((resolve, reject) => {
+
+            const project = {
+                id: createId(),
+                name,
+                createdAt: Date.now()
+            };
+
+            const transaction = db.transaction(
+                "projects",
+                "readwrite"
+            );
+
+            transaction.objectStore("projects").add(project);
+
+            transaction.oncomplete = () => resolve(project);
+            transaction.onerror = () => reject(transaction.error);
+            transaction.onabort = () => reject(transaction.error);
+        });
+    }
+
+    function getAllProjects() {
+
+        ensureDatabase();
+
+        return new Promise((resolve, reject) => {
+
+            const transaction = db.transaction(
+                "projects",
+                "readonly"
+            );
+
+            const request = transaction
+                .objectStore("projects")
+                .getAll();
+
+            request.onsuccess = () => resolve(request.result || []);
+            request.onerror = () => reject(request.error);
+        });
+    }
+
+    function assignConversation(conversationId, projectId) {
+
+        ensureDatabase();
+
+        return new Promise((resolve, reject) => {
+
+            const transaction = db.transaction(
+                "conversations",
+                "readwrite"
+            );
+
+            const store = transaction.objectStore("conversations");
+            const request = store.get(conversationId);
+
+            request.onsuccess = () => {
+
+                const conversation = request.result;
+
+                if (conversation) {
+                    conversation.projectId = projectId;
+                    conversation.updatedAt = Date.now();
+                    store.put(conversation);
+                }
+            };
+
+            transaction.oncomplete = () => resolve(true);
+            transaction.onerror = () => reject(transaction.error);
+            transaction.onabort = () => reject(transaction.error);
+        });
+    }
+
+    function renameProject(projectId, newName) {
+
+        ensureDatabase();
+
+        return new Promise((resolve, reject) => {
+
+            const transaction = db.transaction(
+                "projects",
+                "readwrite"
+            );
+
+            const store = transaction.objectStore("projects");
+            const request = store.get(projectId);
+
+            request.onsuccess = () => {
+
+                const project = request.result;
+
+                if (project) {
+                    project.name = newName;
+                    project.updatedAt = Date.now();
+                    store.put(project);
+                }
+            };
+
+            transaction.oncomplete = () => resolve(true);
+            transaction.onerror = () => reject(transaction.error);
+            transaction.onabort = () => reject(transaction.error);
+        });
+    }
+
+    function deleteProject(projectId) {
+
+        ensureDatabase();
+
+        return new Promise((resolve, reject) => {
+
+            const transaction = db.transaction(
+                ["projects", "conversations"],
+                "readwrite"
+            );
+
+            const projects = transaction.objectStore("projects");
+            const conversations = transaction.objectStore("conversations");
+
+            const request = conversations.openCursor();
+
+            request.onsuccess = () => {
+
+                const cursor = request.result;
+
+                if (cursor) {
+
+                    const conversation = cursor.value;
+
+                    if (conversation.projectId === projectId) {
+                        conversation.projectId = null;
+                        cursor.update(conversation);
+                    }
+
+                    cursor.continue();
+                }
+            };
+
+            projects.delete(projectId);
+
+            transaction.oncomplete = () => resolve(true);
+            transaction.onerror = () => reject(transaction.error);
+            transaction.onabort = () => reject(transaction.error);
+        });
+    }
+
+    /* =====================================
+       PENDING MESSAGE QUEUE
+    ===================================== */
+
+    function savePendingMessage(conversationId, text) {
+
+        ensureDatabase();
+
+        return new Promise((resolve, reject) => {
+
+            const message = {
+                id: createId(),
+                conversationId,
+                text,
+                createdAt: Date.now(),
+                status: "pending"
+            };
+
+            const transaction = db.transaction(
+                "pendingMessages",
+                "readwrite"
+            );
+
+            transaction.objectStore("pendingMessages").add(message);
+
+            transaction.oncomplete = () => resolve(message);
+            transaction.onerror = () => reject(transaction.error);
+            transaction.onabort = () => reject(transaction.error);
+        });
+    }
+
+    function getPendingMessages() {
+
+        ensureDatabase();
+
+        return new Promise((resolve, reject) => {
+
+            const transaction = db.transaction(
+                "pendingMessages",
+                "readonly"
+            );
+
+            const request = transaction
+                .objectStore("pendingMessages")
+                .getAll();
+
+            request.onsuccess = () => {
+
+                const messages = request.result || [];
+
+                messages.sort(
+                    (a, b) => (a.createdAt || 0) - (b.createdAt || 0)
+                );
+
+                resolve(messages);
+            };
+
+            request.onerror = () => reject(request.error);
+        });
+    }
+
+    function deletePendingMessage(messageId) {
+
+        ensureDatabase();
+
+        return new Promise((resolve, reject) => {
+
+            const transaction = db.transaction(
+                "pendingMessages",
+                "readwrite"
+            );
+
+            transaction
+                .objectStore("pendingMessages")
+                .delete(messageId);
+
+            transaction.oncomplete = () => resolve(true);
+            transaction.onerror = () => reject(transaction.error);
+            transaction.onabort = () => reject(transaction.error);
+        });
+    }
+
+    /* =====================================
+       PRODUCTIVITY DATA
+       Notes, tasks, events, documents
+    ===================================== */
+
+    function addRecord(storeName, data) {
+
+        ensureDatabase();
+
+        return new Promise((resolve, reject) => {
+
+            const now = Date.now();
+
+            const record = {
+                ...data,
+                id: data.id || createId(),
+                createdAt: data.createdAt || now,
+                updatedAt: now
+            };
+
+            const tx = db.transaction(storeName, "readwrite");
+
+            tx.objectStore(storeName).put(record);
+
+            tx.oncomplete = () => resolve(record);
+            tx.onerror = () => reject(tx.error);
+            tx.onabort = () => reject(tx.error);
+        });
+    }
+
+    function listRecords(storeName) {
+
+        ensureDatabase();
+
+        return new Promise((resolve, reject) => {
+
+            const tx = db.transaction(storeName, "readonly");
+            const request = tx.objectStore(storeName).getAll();
+
+            request.onsuccess = () => {
+
+                const rows = request.result || [];
+
+                rows.sort(
+                    (a, b) =>
+                        (b.updatedAt || b.createdAt || 0) -
+                        (a.updatedAt || a.createdAt || 0)
+                );
+
+                resolve(rows);
+            };
+
+            request.onerror = () => reject(request.error);
+        });
+    }
+
+    function deleteRecord(storeName, id) {
+
+        ensureDatabase();
+
+        return new Promise((resolve, reject) => {
+
+            const tx = db.transaction(storeName, "readwrite");
+
+            tx.objectStore(storeName).delete(id);
+
+            tx.oncomplete = () => resolve(true);
+            tx.onerror = () => reject(tx.error);
+            tx.onabort = () => reject(tx.error);
+        });
+    }
+
+    const saveNote = data => addRecord("notes", data);
+    const getNotes = () => listRecords("notes");
+    const deleteNote = id => deleteRecord("notes", id);
+
+    const saveTask = data => addRecord("tasks", data);
+    const getTasks = () => listRecords("tasks");
+    const deleteTask = id => deleteRecord("tasks", id);
+
+    const saveEvent = data => addRecord("events", data);
+    const getEvents = () => listRecords("events");
+    const deleteEvent = id => deleteRecord("events", id);
+
+    const saveDocument = data => addRecord("documents", data);
+    const getDocuments = () => listRecords("documents");
+    const deleteDocument = id => deleteRecord("documents", id);
+
+    /* =====================================
+       KNOWLEDGE LIBRARY
+    ===================================== */
+
+    function saveKnowledge(data) {
+
+        ensureDatabase();
+
+        return new Promise((resolve, reject) => {
+
+            const now = Date.now();
+
+            const record = {
+                ...data,
+                id: data.id || createId(),
+                title: String(data.title || "").trim(),
+                content: String(data.content || "").trim(),
+                category: String(data.category || "General").trim(),
+                tags: Array.isArray(data.tags) ? data.tags : [],
+                createdAt: data.createdAt || now,
+                updatedAt: now
+            };
+
+            if (!record.title || !record.content) {
+                reject(
+                    new Error("Knowledge title and content are required.")
+                );
+
+                return;
+            }
+
+            const tx = db.transaction("knowledge", "readwrite");
+
+            tx.objectStore("knowledge").put(record);
+
+            tx.oncomplete = () => resolve(record);
+            tx.onerror = () => reject(tx.error);
+            tx.onabort = () => reject(tx.error);
+        });
+    }
+
+    function getKnowledge() {
+
+        ensureDatabase();
+
+        return new Promise((resolve, reject) => {
+
+            const tx = db.transaction("knowledge", "readonly");
+            const request = tx.objectStore("knowledge").getAll();
+
+            request.onsuccess = () => {
+
+                const records = request.result || [];
+
+                records.sort(
+                    (a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)
+                );
+
+                resolve(records);
+            };
+
+            request.onerror = () => reject(request.error);
+        });
+    }
+
+    function deleteKnowledge(id) {
+        return deleteRecord("knowledge", id);
+    }
+
+    /* =====================================
+       PERSONAL MEMORY - VERSION 7
+
+       Stores facts the user explicitly asks
+       AETHRA to remember.
+
+       Separate from chat history and the
+       built-in Knowledge Library.
+    ===================================== */
+
+    function saveMemory(data) {
+
+        ensureDatabase();
+
+        return new Promise((resolve, reject) => {
+
+            if (!data || typeof data !== "object") {
+                reject(new Error("A valid memory object is required."));
+                return;
+            }
+
+            const fact = String(data.fact || data.text || "").trim();
+
+            if (!fact) {
+                reject(new Error("Memory content cannot be empty."));
+                return;
+            }
+
+            if (fact.length > 2000) {
+                reject(
+                    new Error("Memory content cannot exceed 2000 characters.")
+                );
+                return;
+            }
+
+            const now = Date.now();
+
+            const record = {
+                id: data.id || createId(),
+                fact,
+                keywords: Array.isArray(data.keywords)
+                    ? data.keywords
+                        .map(item => String(item).trim().toLowerCase())
+                        .filter(Boolean)
+                        .slice(0, 30)
+                    : [],
+                createdAt: data.createdAt || now,
+                updatedAt: now
+            };
+
+            const tx = db.transaction("personalMemory", "readwrite");
+
+            tx.objectStore("personalMemory").put(record);
+
+            tx.oncomplete = () => resolve(record);
+            tx.onerror = () => reject(tx.error);
+            tx.onabort = () => reject(tx.error);
+        });
+    }
+
+    function getMemories() {
+
+        ensureDatabase();
+
+        return new Promise((resolve, reject) => {
+
+            const tx = db.transaction("personalMemory", "readonly");
+            const request = tx.objectStore("personalMemory").getAll();
+
+            request.onsuccess = () => {
+
+                const memories = request.result || [];
+
+                memories.sort(
+                    (a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)
+                );
+
+                resolve(memories);
+            };
+
+            request.onerror = () => reject(request.error);
+        });
+    }
+
+    function getMemory(memoryId) {
+
+        ensureDatabase();
+
+        return new Promise((resolve, reject) => {
+
+            const tx = db.transaction("personalMemory", "readonly");
+
+            const request = tx
+                .objectStore("personalMemory")
+                .get(memoryId);
+
+            request.onsuccess = () => {
+                resolve(request.result || null);
+            };
+
+            request.onerror = () => reject(request.error);
+        });
+    }
+
+    function searchMemories(query, limit = 10) {
+
+        ensureDatabase();
+
+        const searchText = String(query || "")
+            .toLowerCase()
+            .trim();
+
+        if (!searchText) {
+            return Promise.resolve([]);
+        }
+
+        const searchWords = searchText
+            .split(/\s+/)
+            .filter(word => word.length > 1);
+
+        return getMemories().then(memories => {
+
+            const matches = memories.map(memory => {
+
+                const fact = String(memory.fact || "").toLowerCase();
+
+                const keywords = Array.isArray(memory.keywords)
+                    ? memory.keywords
+                    : [];
+
+                let score = 0;
+
+                if (fact.includes(searchText)) {
+                    score += 100;
+                }
+
+                searchWords.forEach(word => {
+
+                    if (fact.includes(word)) {
+                        score += 10;
+                    }
+
+                    if (keywords.some(keyword =>
+                        keyword.includes(word) ||
+                        word.includes(keyword)
+                    )) {
+                        score += 15;
+                    }
+                });
+
+                return {
+                    ...memory,
+                    score
+                };
+            });
+
+            return matches
+                .filter(memory => memory.score > 0)
+                .sort((a, b) =>
+                    b.score - a.score ||
+                    (b.updatedAt || 0) - (a.updatedAt || 0)
+                )
+                .slice(0, Math.max(1, Number(limit) || 10));
+        });
+    }
+
+    function deleteMemory(memoryId) {
+        return deleteRecord("personalMemory", memoryId);
+    }
+
+    function clearMemories() {
+
+        ensureDatabase();
+
+        return new Promise((resolve, reject) => {
+
+            const tx = db.transaction("personalMemory", "readwrite");
+
+            tx.objectStore("personalMemory").clear();
+
+            tx.oncomplete = () => resolve(true);
+            tx.onerror = () => reject(tx.error);
+            tx.onabort = () => reject(tx.error);
+        });
+    }
+
+    /* =====================================
+       PUBLIC API
+    ===================================== */
+
+    return {
+
+        init,
+
+        // Conversations
+        createConversation,
+        getAllConversations,
+        renameConversation,
+        saveMessage,
+        getMessages,
+        deleteConversation,
+
+        // Projects
+        createProject,
+        getAllProjects,
+        assignConversation,
+        renameProject,
+        deleteProject,
+
+        // Pending messages
+        savePendingMessage,
+        getPendingMessages,
+        deletePendingMessage,
+
+        // Productivity
+        saveNote,
+        getNotes,
+        deleteNote,
+
+        saveTask,
+        getTasks,
+        deleteTask,
+
+        saveEvent,
+        getEvents,
+        deleteEvent,
+
+        saveDocument,
+        getDocuments,
+        deleteDocument,
+
+        // Knowledge Library
+        saveKnowledge,
+        getKnowledge,
+        deleteKnowledge,
+
+        // Personal Memory
+        saveMemory,
+        getMemories,
+        getMemory,
+        searchMemories,
+        deleteMemory,
+        clearMemories
+
+    };
+
+})();

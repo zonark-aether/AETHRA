@@ -1,0 +1,1258 @@
+
+/* =========================================================
+   AETHRA TRANSLATOR V2.1
+   Local multilingual translation engine
+
+   Input: English, Urdu, Roman Urdu, Japanese
+   Output: English
+
+   V2.1 corrections:
+   - Urdu paragraph punctuation
+   - Urdu sentence templates
+   - Japanese paragraph segmentation
+   - Japanese common sentence patterns
+   - Roman Urdu + English mixed sentences
+   - Accurate unsupported-segment reporting
+   - Vocabulary V2.0 integration
+   - Brain V8.1 API compatibility
+
+   LIMITATION:
+   This is a local phrase, dictionary and rule-based
+   translator, NOT a general neural translation model.
+========================================================= */
+
+(function (global) {
+    "use strict";
+
+    const VERSION = "2.1";
+
+    const LANGUAGE_NAMES = {
+        en: "English",
+        ur: "Urdu",
+        roman: "Roman Urdu",
+        ja: "Japanese"
+    };
+
+    /* =====================================================
+       1. NORMALIZATION
+    ===================================================== */
+
+    function normalize(text) {
+        return String(text ?? "")
+            .normalize("NFKC")
+            .replace(/[يى]/g, "ی")
+            .replace(/ك/g, "ک")
+            .replace(/[ۀة]/g, "ہ")
+            .replace(/[\u064B-\u065F\u0670\u0640]/g, "")
+            .replace(/[’‘]/g, "'")
+            .replace(/\s+/g, " ")
+            .trim();
+    }
+
+    function normalizeRomanUrdu(text) {
+        let value = normalize(text).toLowerCase();
+
+        const replacements = [
+            [/\b(ap|app)\b/g, "aap"],
+            [/\b(kia|kiya)\b/g, "kya"],
+            [/\b(kon)\b/g, "kaun"],
+            [/\b(kese|kesy|kaisay)\b/g, "kaise"],
+            [/\b(kesi)\b/g, "kaisi"],
+            [/\b(nahin|nahee|ni)\b/g, "nahi"],
+            [/\b(hu|hun)\b/g, "hoon"],
+            [/\b(hy)\b/g, "hai"],
+            [/\b(hen)\b/g, "hain"],
+            [/\b(mjhe|mujhy)\b/g, "mujhe"],
+            [/\b(btao|btaye|bataiye)\b/g, "batao"],
+            [/\b(nam)\b/g, "naam"],
+            [/\b(achha)\b/g, "acha"],
+            [/\b(thk|thik)\b/g, "theek"],
+            [/\b(buhat|bohot|bahut)\b/g, "bohat"],
+            [/\b(krna)\b/g, "karna"],
+            [/\b(kro)\b/g, "karo"],
+            [/\b(kyu)\b/g, "kyun"],
+            [/\b(ha)\b/g, "hai"]
+        ];
+
+        for (const [pattern, replacement] of replacements) {
+            value = value.replace(pattern, replacement);
+        }
+
+        return value
+            .replace(/[?!.,،؛؟]+/g, " ")
+            .replace(/\s+/g, " ")
+            .trim();
+    }
+
+    function normalizeEnglish(text) {
+        return normalize(text)
+            .toLowerCase()
+            .replace(/[?!.,،؛؟]+/g, " ")
+            .replace(/\s+/g, " ")
+            .trim();
+    }
+
+    /* =====================================================
+       2. LANGUAGE DETECTION
+    ===================================================== */
+
+    const ROMAN_MARKERS = new Set([
+        "aap", "ap", "hai", "hain", "hoon",
+        "kya", "kyun", "kaise", "kaisa",
+        "kaisi", "kaun", "kahan", "kab",
+        "mera", "meri", "mere", "mujhe",
+        "tum", "tumhara", "aapka",
+        "nahi", "nahin", "haan", "han",
+        "shukriya", "salam", "assalamualaikum",
+        "khuda", "hafiz", "acha", "theek",
+        "bohat", "lekin", "aur", "mein",
+        "main", "karna", "karo", "batao",
+        "samajh", "chahiye", "chahte",
+        "chahti", "pasand", "dost", "naam",
+        "aaj", "kal", "abhi", "phir",
+        "matlab", "kuch", "sab", "koi",
+        "iski", "iska", "uska", "uski"
+    ]);
+
+    function detectLanguage(text) {
+        const value = String(text ?? "").trim();
+
+        if (!value) return "en";
+
+        const hasUrdu =
+            /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]/.test(value);
+
+        const hasKana =
+            /[\u3040-\u309F\u30A0-\u30FF]/.test(value);
+
+        const hasKanji =
+            /[\u4E00-\u9FFF]/.test(value);
+
+        const hasLatin = /[a-zA-Z]/.test(value);
+
+        if (hasUrdu && hasKana) return "mixed";
+        if (hasUrdu) return "ur";
+        if (hasKana || hasKanji) return "ja";
+
+        const words = normalizeEnglish(value)
+            .split(/\s+/)
+            .filter(Boolean);
+
+        const romanMatches = words.filter(word =>
+            ROMAN_MARKERS.has(word)
+        ).length;
+
+        const englishMarkers = words.filter(word =>
+            /^(the|is|are|was|were|what|where|when|why|how|who|which|you|your|have|has|will|would|could|should|can|do|does|did|this|that|with|from|about|please|tell|explain|show|make|help)$/i.test(word)
+        ).length;
+
+        if (
+            romanMatches > 0 &&
+            (
+                romanMatches >= 2 ||
+                romanMatches / Math.max(words.length, 1) >= 0.35
+            ) &&
+            romanMatches >= englishMarkers
+        ) {
+            return "roman";
+        }
+
+        return hasLatin ? "en" : "en";
+    }
+
+    /* =====================================================
+       3. PHRASE DICTIONARIES
+    ===================================================== */
+
+    const URDU_NAME_MAP = {
+    "زونارک": "Zonark",
+    "زونارک شیڈو": "Zonark Shadow"
+};
+
+    const URDU_PHRASES = {
+        "السلام علیکم": "Hello.",
+        "وعلیکم السلام": "Hello.",
+        "آپ کیسے ہیں": "How are you?",
+        "آپ کیسی ہیں": "How are you?",
+        "میں ٹھیک ہوں": "I am fine.",
+        "آپ کا نام کیا ہے": "What is your name?",
+        "آپ کون ہیں": "Who are you?",
+        "آپ کیا کر سکتے ہیں": "What can you do?",
+        "آپ کہاں ہیں": "Where are you?",
+        "آپ کا شکریہ": "Thank you.",
+        "بہت شکریہ": "Thank you very much.",
+        "خدا حافظ": "Goodbye.",
+        "مجھے مدد چاہیے": "I need help.",
+        "مجھے سمجھ نہیں آیا": "I did not understand.",
+        "مجھے سمجھ نہیں آئی": "I did not understand.",
+        "مجھے سمجھائیں": "Please explain it to me.",
+        "یہ کیا ہے": "What is this?",
+        "یہ کیسے کام کرتا ہے": "How does this work?",
+        "مجھے بتائیں": "Please tell me.",
+        "کیا آپ میری مدد کر سکتے ہیں": "Can you help me?",
+        "مجھے یہ پسند ہے": "I like this.",
+        "مجھے یہ نہیں پسند": "I do not like this.",
+        "آپ کا پسندیدہ کردار کون ہے": "Who is your favorite character?",
+        "آج موسم کیسا ہے": "How is the weather today?",
+        "ابھی وقت کیا ہے": "What time is it now?",
+        "آج کی تاریخ کیا ہے": "What is today's date?",
+        "جی ہاں": "Yes.",
+        "ہاں": "Yes.",
+        "نہیں": "No.",
+        "شکریہ": "Thank you.",
+        "براہ کرم": "Please.",
+        "ٹھیک ہے": "Okay.",
+        "اچھا": "Good.",
+        "مجھے یاد رکھیں": "Remember me.",
+        "یہ یاد رکھیں": "Please remember this.",
+        "اسے کھولیں": "Open it.",
+        "اسے بند کریں": "Close it.",
+        "اسے حذف کریں": "Delete it.",
+        "شروع کریں": "Start.",
+        "رک جائیں": "Stop.",
+        "جاری رکھیں": "Continue.",
+        "مجھے جواب دیں": "Please answer me.",
+        "مجھے ایک مثال دیں": "Give me an example.",
+        "اس کی وضاحت کریں": "Explain this."
+    };
+
+    const ROMAN_PHRASES = {
+        "assalamualaikum": "Hello.",
+        "assalam o alaikum": "Hello.",
+        "walaikum assalam": "Hello.",
+        "aap kaise hain": "How are you?",
+        "aap kaisi hain": "How are you?",
+        "main theek hoon": "I am fine.",
+        "aap ka naam kya hai": "What is your name?",
+        "aap kon hain": "Who are you?",
+        "aap kaun hain": "Who are you?",
+        "aap kya kar sakte hain": "What can you do?",
+        "aap kahan hain": "Where are you?",
+        "bohat shukriya": "Thank you very much.",
+        "khuda hafiz": "Goodbye.",
+        "mujhe madad chahiye": "I need help.",
+        "mujhe samajh nahi aya": "I did not understand.",
+        "mujhe samjhao": "Please explain it to me.",
+        "ye kya hai": "What is this?",
+        "yeh kya hai": "What is this?",
+        "ye kaise kaam karta hai": "How does this work?",
+        "mujhe batao": "Please tell me.",
+        "kya aap meri madad kar sakte hain": "Can you help me?",
+        "mujhe ye pasand hai": "I like this.",
+        "mujhe yeh pasand hai": "I like this.",
+        "mujhe ye pasand nahi": "I do not like this.",
+        "aaj mausam kaisa hai": "How is the weather today?",
+        "abhi time kya hai": "What time is it now?",
+        "aaj ki date kya hai": "What is today's date?",
+        "haan": "Yes.",
+        "bilkul": "Absolutely.",
+        "nahi": "No.",
+        "shukriya": "Thank you.",
+        "acha": "Okay.",
+        "theek hai": "Alright.",
+        "mujhe yaad rakho": "Remember me.",
+        "ye yaad rakho": "Please remember this.",
+        "ise kholo": "Open it.",
+        "ise band karo": "Close it.",
+        "ise delete karo": "Delete it.",
+        "shuru karo": "Start.",
+        "ruk jao": "Stop.",
+        "jari rakho": "Continue.",
+        "mujhe jawab do": "Please answer me.",
+        "is ki wazahat karo": "Explain this."
+    };
+
+    const JAPANESE_PHRASES = {
+        "こんにちは": "Hello.",
+        "おはよう": "Good morning.",
+        "おはようございます": "Good morning.",
+        "こんばんは": "Good evening.",
+        "おやすみ": "Good night.",
+        "ありがとう": "Thank you.",
+        "ありがとうございます": "Thank you very much.",
+        "さようなら": "Goodbye.",
+        "またね": "See you later.",
+        "はい": "Yes.",
+        "いいえ": "No.",
+        "お願いします": "Please.",
+        "元気ですか": "How are you?",
+        "元気です": "I am fine.",
+        "私は元気です": "I am fine.",
+        "あなたの名前は何ですか": "What is your name?",
+        "あなたは誰ですか": "Who are you?",
+        "これは何ですか": "What is this?",
+        "これは何": "What is this?",
+        "どうして": "Why?",
+        "なぜ": "Why?",
+        "どこ": "Where?",
+        "いつ": "When?",
+        "誰": "Who?",
+        "何": "What?",
+        "どう": "How?",
+        "助けてください": "Please help me.",
+        "手伝ってください": "Please help me.",
+        "説明してください": "Please explain.",
+        "教えてください": "Please tell me.",
+        "分かりません": "I do not understand.",
+        "わかりません": "I do not understand.",
+        "分かりました": "I understand.",
+        "わかりました": "I understand.",
+        "大丈夫です": "I am okay.",
+        "好きです": "I like it.",
+        "嫌いです": "I dislike it.",
+        "始めてください": "Please start.",
+        "止めてください": "Please stop.",
+        "続けてください": "Please continue.",
+        "開いてください": "Please open it.",
+        "閉じてください": "Please close it.",
+        "削除してください": "Please delete it.",
+        "これはどうやって動きますか": "How does this work?",
+        "今日は何曜日ですか": "What day is it today?",
+        "今日は何日ですか": "What is today's date?",
+        "今何時ですか": "What time is it now?",
+        "私は学生です": "I am a student.",
+        "私は学生です日本語を勉強しています": "I am a student. I am studying Japanese.",
+        "日本語を勉強しています": "I am studying Japanese.",
+        "日本語が好きです": "I like Japanese.",
+        "私は日本語が好きです": "I like Japanese.",
+        "私の名前": "My name",
+        "私の友達": "My friend",
+        "私の家族": "My family"
+    };
+
+    /* =====================================================
+       4. WORD DICTIONARIES
+    ===================================================== */
+
+    const WORDS = {
+        ur: {
+            "میں": "I",
+            "میرا": "my",
+            "میری": "my",
+            "میرے": "my",
+            "آپ": "you",
+            "تم": "you",
+            "ہم": "we",
+            "وہ": "he or she",
+            "یہ": "this",
+            "کیا": "what",
+            "کیوں": "why",
+            "کیسے": "how",
+            "کون": "who",
+            "کہاں": "where",
+            "کب": "when",
+            "اور": "and",
+            "لیکن": "but",
+            "کیونکہ": "because",
+            "اگر": "if",
+            "تو": "then",
+            "ہے": "is",
+            "ہیں": "are",
+            "ہوں": "am",
+            "تھا": "was",
+            "تھی": "was",
+            "تھے": "were",
+            "نہیں": "not",
+            "ہاں": "yes",
+            "جی": "yes",
+            "شکریہ": "thank you",
+            "سلام": "hello",
+            "خوش": "happy",
+            "اداس": "sad",
+            "اچھا": "good",
+            "برا": "bad",
+            "بڑا": "big",
+            "چھوٹا": "small",
+            "دوست": "friend",
+            "نام": "name",
+            "گھر": "home",
+            "کام": "work",
+            "وقت": "time",
+            "دن": "day",
+            "رات": "night",
+            "صبح": "morning",
+            "شام": "evening",
+            "آج": "today",
+            "کل": "tomorrow or yesterday",
+            "ابھی": "now",
+            "پانی": "water",
+            "کھانا": "food",
+            "کتاب": "book",
+            "اسکول": "school",
+            "کمپیوٹر": "computer",
+            "انٹرنیٹ": "internet",
+            "معلومات": "information",
+            "مدد": "help",
+            "سمجھنا": "understand",
+            "سمجھ": "understand",
+            "بتائیں": "tell me",
+            "بتاؤ": "tell me",
+            "چاہیے": "need",
+            "پسند": "like",
+            "بنانا": "make",
+            "کرنا": "do",
+            "کرو": "do",
+            "کھولیں": "open",
+            "بند": "close",
+            "ہٹائیں": "remove",
+            "تلاش": "search",
+            "پھر": "then",
+            "بہت": "very",
+            "سب": "all",
+            "کچھ": "something",
+            "کوئی": "someone",
+            "صرف": "only",
+            "بھی": "also",
+            "زیادہ": "more",
+            "کم": "less",
+            "پہلے": "before",
+            "بعد": "after",
+            "ساتھ": "with",
+            "بغیر": "without",
+            "درست": "correct",
+            "غلط": "wrong",
+            "اہم": "important",
+            "فرق": "difference",
+            "مثال": "example",
+            "وجہ": "reason",
+            "نتیجہ": "result",
+            "طریقہ": "method",
+            "علم": "knowledge",
+            "دنیا": "world",
+            "زمین": "earth",
+            "سورج": "sun",
+            "چاند": "moon",
+            "پھول": "flower",
+            "درخت": "tree",
+            "سمندر": "ocean",
+            "دریا": "river",
+            "پہاڑ": "mountain",
+            "کتنے": "how many",
+            "کتنا": "how much",
+            "چاہتا": "want",
+            "چاہتی": "want",
+            "چاہتے": "want",
+            "محبت": "love",
+            "خوبصورت": "beautiful",
+            "آسان": "easy",
+            "مشکل": "difficult",
+            "جاپانی": "Japanese",
+            "زبان": "language",
+            "انگریزی": "English",
+            "اردو": "Urdu",
+            "سیکھنا": "learn",
+            "سیکھ": "learn",
+            "پڑھنا": "study",
+            "طالب": "student",
+            "علم": "knowledge"
+        },
+
+        roman: {
+            "main": "I",
+            "mein": "in",
+            "mera": "my",
+            "meri": "my",
+            "mere": "my",
+            "aap": "you",
+            "tum": "you",
+            "hum": "we",
+            "woh": "he or she",
+            "ye": "this",
+            "yeh": "this",
+            "kya": "what",
+            "kyun": "why",
+            "kaise": "how",
+            "kaisa": "how",
+            "kaisi": "how",
+            "kaun": "who",
+            "kahan": "where",
+            "kab": "when",
+            "aur": "and",
+            "lekin": "but",
+            "kyunke": "because",
+            "agar": "if",
+            "phir": "then",
+            "hai": "is",
+            "hain": "are",
+            "hoon": "am",
+            "tha": "was",
+            "thi": "was",
+            "the": "were",
+            "nahi": "not",
+            "haan": "yes",
+            "han": "yes",
+            "bilkul": "absolutely",
+            "shukriya": "thank you",
+            "salam": "hello",
+            "khush": "happy",
+            "udas": "sad",
+            "acha": "good",
+            "bura": "bad",
+            "bara": "big",
+            "chota": "small",
+            "dost": "friend",
+            "naam": "name",
+            "ghar": "home",
+            "kaam": "work",
+            "waqt": "time",
+            "din": "day",
+            "raat": "night",
+            "subah": "morning",
+            "shaam": "evening",
+            "aaj": "today",
+            "kal": "tomorrow or yesterday",
+            "abhi": "now",
+            "pani": "water",
+            "khana": "food",
+            "kitab": "book",
+            "school": "school",
+            "computer": "computer",
+            "internet": "internet",
+            "maloomat": "information",
+            "madad": "help",
+            "samajhna": "understand",
+            "samajh": "understand",
+            "batao": "tell me",
+            "chahiye": "need",
+            "pasand": "like",
+            "banana": "make",
+            "karna": "do",
+            "karo": "do",
+            "kholo": "open",
+            "band": "close",
+            "hatana": "remove",
+            "talash": "search",
+            "bohat": "very",
+            "sab": "all",
+            "kuch": "something",
+            "koi": "someone",
+            "sirf": "only",
+            "bhi": "also",
+            "zyada": "more",
+            "kam": "less",
+            "pehle": "before",
+            "baad": "after",
+            "sath": "with",
+            "baghair": "without",
+            "sahi": "correct",
+            "ghalat": "wrong",
+            "aham": "important",
+            "farq": "difference",
+            "misal": "example",
+            "wajah": "reason",
+            "nateeja": "result",
+            "tareeqa": "method",
+            "ilm": "knowledge",
+            "duniya": "world",
+            "zameen": "earth",
+            "suraj": "sun",
+            "chaand": "moon",
+            "phool": "flower",
+            "darakht": "tree",
+            "samandar": "ocean",
+            "darya": "river",
+            "pahaar": "mountain",
+            "kitne": "how many",
+            "kitna": "how much",
+            "chahta": "want",
+            "chahti": "want",
+            "chahte": "want",
+            "mohabbat": "love",
+            "khoobsurat": "beautiful",
+            "asan": "easy",
+            "mushkil": "difficult",
+            "japani": "Japanese",
+            "zaban": "language",
+            "angrezi": "English",
+            "urdu": "Urdu",
+            "seekhna": "learn",
+            "parhna": "study",
+            "talib": "student"
+        },
+
+        ja: {
+            "私": "I",
+            "私の": "my",
+            "あなた": "you",
+            "あなたの": "your",
+            "彼": "he",
+            "彼女": "she",
+            "私たち": "we",
+            "これ": "this",
+            "それ": "that",
+            "何": "what",
+            "誰": "who",
+            "どこ": "where",
+            "いつ": "when",
+            "なぜ": "why",
+            "どう": "how",
+            "はい": "yes",
+            "いいえ": "no",
+            "そして": "and",
+            "でも": "but",
+            "今日": "today",
+            "明日": "tomorrow",
+            "昨日": "yesterday",
+            "今": "now",
+            "時間": "time",
+            "朝": "morning",
+            "夜": "night",
+            "名前": "name",
+            "友達": "friend",
+            "家族": "family",
+            "家": "house",
+            "仕事": "work",
+            "学校": "school",
+            "学生": "student",
+            "本": "book",
+            "水": "water",
+            "食べ物": "food",
+            "コンピューター": "computer",
+            "インターネット": "internet",
+            "情報": "information",
+            "助け": "help",
+            "勉強": "study",
+            "学ぶ": "learn",
+            "教える": "teach",
+            "作る": "make",
+            "開く": "open",
+            "閉じる": "close",
+            "良い": "good",
+            "悪い": "bad",
+            "大きい": "big",
+            "小さい": "small",
+            "幸せ": "happy",
+            "悲しい": "sad",
+            "美しい": "beautiful",
+            "地球": "earth",
+            "太陽": "sun",
+            "月": "moon",
+            "花": "flower",
+            "木": "tree",
+            "川": "river",
+            "山": "mountain",
+            "海": "sea",
+            "理由": "reason",
+            "結果": "result",
+            "方法": "method",
+            "知識": "knowledge",
+            "違い": "difference",
+            "例": "example",
+            "重要": "important",
+            "日本語": "Japanese",
+            "英語": "English",
+            "言語": "language",
+            "好き": "like",
+            "嫌い": "dislike",
+            "愛": "love",
+            "始める": "start",
+            "止める": "stop",
+            "続ける": "continue"
+        }
+    };
+
+    /* =====================================================
+       5. SENTENCE SPLITTING
+    ===================================================== */
+
+    function splitSentences(text) {
+    return String(text ?? "")
+        .replace(/\r\n?/g, "\n")
+        .split(/(?<=[.!?؟۔。！])\s*|\n+/u)
+        .map(item => item.trim())
+        .filter(Boolean);
+}
+
+    /* =====================================================
+       6. DICTIONARY MATCHING
+    ===================================================== */
+
+    function normalizeForDictionary(text, language) {
+        if (language === "ur") {
+            return normalize(text)
+                .replace(/[؟?!.,،؛:۔]/g, " ")
+                .replace(/\s+/g, " ")
+                .trim();
+        }
+
+        if (language === "roman") {
+            return normalizeRomanUrdu(text);
+        }
+
+        if (language === "ja") {
+            return normalize(text)
+                .replace(/[。！？!?.,、]/g, "")
+                .trim();
+        }
+
+        return normalizeEnglish(text);
+    }
+
+    function findPhraseTranslation(text, dictionary, language) {
+        const input = normalizeForDictionary(text, language);
+
+        const entries = Object.entries(dictionary)
+            .sort((a, b) => b[0].length - a[0].length);
+
+        for (const [phrase, translation] of entries) {
+            const key = normalizeForDictionary(phrase, language);
+
+            if (input === key) {
+                return translation;
+            }
+        }
+
+        return null;
+    }
+
+    function translateWords(text, language) {
+        const dictionary = WORDS[language];
+
+        if (!dictionary) return null;
+
+        const normalized = normalizeForDictionary(text, language);
+
+        if (language === "ja") {
+            return null;
+        }
+
+        const tokens = normalized.split(/\s+/);
+        const output = [];
+        let translated = 0;
+        let unknown = 0;
+
+        for (const token of tokens) {
+            if (dictionary[token]) {
+                output.push(dictionary[token]);
+                translated++;
+            } else if (
+                /^[a-z0-9'-]+$/i.test(token) &&
+                language === "roman"
+            ) {
+                output.push(token);
+                unknown++;
+            } else {
+                output.push(token);
+                unknown++;
+            }
+        }
+
+        if (!translated) return null;
+
+        return {
+            text: output.join(" "),
+            translated,
+            unknown,
+            total: tokens.length,
+            coverage: translated / tokens.length
+        };
+    }
+
+    /* =====================================================
+       7. URDU SENTENCE TEMPLATES
+    ===================================================== */
+
+    function translateUrduTemplate(text) {
+        const input = normalizeForDictionary(text, "ur");
+
+        let match;
+
+       match = input.match(/^میرا نام (.+) ہے$/);
+if (match) {
+    const rawName = match[1].trim();
+    const translatedName = URDU_NAME_MAP[rawName] || rawName;
+
+    return "My name is " + translatedName + ".";
+}
+
+ match = input.match(/^مجھے (.+) پسند ہے$/);
+if (match) {
+    const rawSubject = match[1].trim();
+
+    if (rawSubject === "جاپانی زبان") {
+        return "I like the Japanese language.";
+    }
+
+    const subject = translateWords(rawSubject, "ur");
+
+    if (subject && subject.coverage === 1) {
+        return "I like " + subject.text + ".";
+    }
+}
+
+        match = input.match(/^مجھے (.+) پسند نہیں$/);
+        if (match) {
+            const subject = translateWords(match[1], "ur");
+            if (subject && subject.coverage === 1) {
+                return "I do not like " + subject.text + ".";
+            }
+        }
+
+        match = input.match(/^مجھے (.+) چاہیے$/);
+        if (match) {
+            const subject = translateWords(match[1], "ur");
+            if (subject && subject.coverage === 1) {
+                return "I need " + subject.text + ".";
+            }
+        }
+
+        match = input.match(/^میں (.+) ہوں$/);
+        if (match) {
+            const subject = translateWords(match[1], "ur");
+            if (subject && subject.coverage === 1) {
+                return "I am " + subject.text + ".";
+            }
+        }
+
+        match = input.match(/^یہ (.+) ہے$/);
+        if (match) {
+            const subject = translateWords(match[1], "ur");
+            if (subject && subject.coverage === 1) {
+                return "This is " + subject.text + ".";
+            }
+        }
+
+        return null;
+    }
+
+    /* =====================================================
+       8. ROMAN URDU SENTENCE TEMPLATES
+    ===================================================== */
+
+    function translateRomanTemplate(text) {
+        const input = normalizeRomanUrdu(text);
+
+        let match;
+
+        match = input.match(/^mera naam (.+) hai$/);
+        if (match) {
+            return "My name is " + match[1] + ".";
+        }
+
+        match = input.match(/^main (.+) hoon$/);
+        if (match) {
+            return "I am " + match[1] + ".";
+        }
+
+        match = input.match(/^mujhe (.+) chahiye$/);
+        if (match) {
+            return "I need " + match[1] + ".";
+        }
+
+        match = input.match(/^mujhe (.+) pasand hai$/);
+        if (match) {
+            return "I like " + match[1] + ".";
+        }
+
+        match = input.match(/^mujhe (.+) pasand nahi$/);
+        if (match) {
+            return "I do not like " + match[1] + ".";
+        }
+
+        match = input.match(/^ye (.+) hai$/);
+        if (match) {
+            return "This is " + match[1] + ".";
+        }
+
+        match = input.match(/^yeh (.+) hai$/);
+        if (match) {
+            return "This is " + match[1] + ".";
+        }
+
+        return null;
+    }
+
+    /* =====================================================
+       9. MIXED ROMAN URDU + ENGLISH
+    ===================================================== */
+
+    function translateMixedRoman(text) {
+        const input = normalizeRomanUrdu(text);
+
+        let match;
+
+        match = input.match(
+            /^aap mujhe explain karo (.+)$/
+        );
+
+        if (match) {
+            return "Please explain to me " + match[1] + ".";
+        }
+
+        match = input.match(
+            /^aap mujhe batao (.+)$/
+        );
+
+        if (match) {
+            return "Please tell me " + match[1] + ".";
+        }
+
+        match = input.match(
+            /^mujhe (.+) samjhao$/
+        );
+
+        if (match) {
+            return "Please explain " + match[1] + " to me.";
+        }
+
+        match = input.match(
+            /^aap (.+) explain karo$/
+        );
+
+        if (match) {
+            return "Please explain " + match[1] + ".";
+        }
+
+        match = input.match(
+            /^please (.+) karo$/
+        );
+
+        if (match) {
+            return "Please " + match[1] + ".";
+        }
+
+        return null;
+    }
+
+    /* =====================================================
+       10. PUNCTUATION
+    ===================================================== */
+
+    function restorePunctuation(original, translated) {
+        const punctuation = original.match(/[.!?؟。！]+$/);
+
+        if (!punctuation) return translated;
+
+        const value = translated.trim();
+
+        if (/[.!?]$/.test(value)) return value;
+
+        return value + punctuation[0];
+    }
+
+    /* =====================================================
+       11. TRANSLATE ONE SEGMENT
+    ===================================================== */
+
+    function translateSegment(segment, language) {
+        const original = segment.trim();
+
+        if (!original) {
+            return {
+                success: true,
+                text: "",
+                confidence: 1,
+                method: "empty"
+            };
+        }
+
+        if (language === "en") {
+            return {
+                success: true,
+                text: original,
+                confidence: 1,
+                method: "english_passthrough"
+            };
+        }
+
+        const dictionaries = {
+            ur: URDU_PHRASES,
+            roman: ROMAN_PHRASES,
+            ja: JAPANESE_PHRASES
+        };
+
+        const phrase = findPhraseTranslation(
+            original,
+            dictionaries[language],
+            language
+        );
+
+        if (phrase) {
+            return {
+                success: true,
+                text: phrase,
+                confidence: 0.98,
+                method: "exact_phrase"
+            };
+        }
+
+        if (language === "ur") {
+            const result = translateUrduTemplate(original);
+
+            if (result) {
+                return {
+                    success: true,
+                    text: restorePunctuation(original, result),
+                    confidence: 0.90,
+                    method: "urdu_template"
+                };
+            }
+        }
+
+        if (language === "roman") {
+            const mixed = translateMixedRoman(original);
+
+            if (mixed) {
+                return {
+                    success: true,
+                    text: restorePunctuation(original, mixed),
+                    confidence: 0.90,
+                    method: "mixed_language_template"
+                };
+            }
+
+            const result = translateRomanTemplate(original);
+
+            if (result) {
+                return {
+                    success: true,
+                    text: restorePunctuation(original, result),
+                    confidence: 0.90,
+                    method: "roman_template"
+                };
+            }
+        }
+
+        if (language !== "ja") {
+            const words = translateWords(original, language);
+
+            if (words && words.coverage >= 0.85) {
+                return {
+                    success: true,
+                    text: restorePunctuation(original, words.text),
+                    confidence: Math.min(0.80, words.coverage),
+                    method: "dictionary"
+                };
+            }
+        }
+
+        return {
+            success: false,
+            text: original,
+            confidence: 0,
+            method: "unsupported"
+        };
+    }
+
+    /* =====================================================
+       12. VOCABULARY CONNECTION
+    ===================================================== */
+
+    function getVocabulary() {
+        return global.AethraVocabulary || null;
+    }
+
+    function getVocabularyStatus() {
+        const vocabulary = getVocabulary();
+
+        if (!vocabulary) return null;
+
+        try {
+            return vocabulary.getStatus();
+        } catch {
+            return null;
+        }
+    }
+
+    /* =====================================================
+       13. MAIN TRANSLATION
+    ===================================================== */
+
+    function translateToEnglish(text) {
+        const original = String(text ?? "").trim();
+
+        if (!original) {
+            return {
+                success: false,
+                text: original,
+                language: "en",
+                confidence: 0,
+                message: "No text was provided."
+            };
+        }
+
+        let language = detectLanguage(original);
+
+        if (language === "mixed") {
+            language = "ur";
+        }
+
+        if (language === "en") {
+            return {
+                success: true,
+                text: original,
+                original,
+                language: "en",
+                languageName: "English",
+                confidence: 1,
+                method: "english_passthrough",
+                translatedSegments: 0,
+                unsupportedSegments: 0,
+                totalSegments: 1,
+                details: []
+            };
+        }
+
+        const sentences = splitSentences(original);
+        const translated = [];
+        const details = [];
+
+        let translatedSegments = 0;
+        let unsupportedSegments = 0;
+        let totalConfidence = 0;
+
+        for (const sentence of sentences) {
+            const result = translateSegment(
+                sentence,
+                language
+            );
+
+            translated.push(result.text);
+            details.push(result);
+
+            if (result.success) {
+                translatedSegments++;
+            } else {
+                unsupportedSegments++;
+            }
+
+            totalConfidence += result.confidence;
+        }
+
+        const confidence = details.length
+            ? totalConfidence / details.length
+            : 0;
+
+        const success =
+            translatedSegments === sentences.length &&
+            unsupportedSegments === 0 &&
+            sentences.length > 0;
+
+        return {
+            success,
+            text: translated.join(" "),
+            original,
+            language,
+            languageName: LANGUAGE_NAMES[language],
+            confidence: Number(confidence.toFixed(2)),
+            translatedSegments,
+            unsupportedSegments,
+            totalSegments: sentences.length,
+            details,
+            method: "local_rule_dictionary",
+
+            message: success
+                ? "All recognized segments were translated."
+                : "Some segments could not be translated reliably."
+        };
+    }
+
+    /* =====================================================
+       14. PUBLIC TRANSLATE API
+    ===================================================== */
+
+    function translate(text, targetLanguage = "en") {
+        const target = String(targetLanguage)
+            .toLowerCase()
+            .trim();
+
+        if (
+            target === "en" ||
+            target === "english" ||
+            target === "en-us"
+        ) {
+            return translateToEnglish(text);
+        }
+
+        return {
+            success: false,
+            text: String(text ?? ""),
+            language: target,
+            message:
+                "Translator V2.1 currently supports English output only."
+        };
+    }
+
+    /* =====================================================
+       15. STATUS
+    ===================================================== */
+
+    function getStatus() {
+        const vocabularyStatus = getVocabularyStatus();
+
+        return {
+            name: "AETHRA Translator Engine",
+            version: VERSION,
+            available: true,
+
+            supportedInputLanguages: [
+                "English",
+                "Urdu",
+                "Roman Urdu",
+                "Japanese"
+            ],
+
+            outputLanguage: "English",
+
+            detection: {
+                english: true,
+                urduScript: true,
+                romanUrdu: true,
+                japanese: true,
+                mixedLanguage: "Limited"
+            },
+
+            capabilities: {
+                phraseTranslation: true,
+                wordTranslation: true,
+                sentenceTemplates: true,
+                paragraphSegmentation: true,
+                japanesePunctuation: true,
+                mixedRomanEnglish: true,
+                unsupportedTextDetection: true,
+                vocabularyIntegration: !!vocabularyStatus
+            },
+
+            translation: {
+                method: "Local dictionary and rules",
+                neuralTranslation: false,
+                unrestrictedTranslation: false,
+                arbitraryParagraphAccuracy: "Not guaranteed",
+                outputLanguages: ["English"]
+            },
+
+            vocabulary: vocabularyStatus
+                ? {
+                    loaded: true,
+                    version: vocabularyStatus.version,
+                    entries: vocabularyStatus.vocabularyEntries
+                }
+                : {
+                    loaded: false
+                }
+        };
+    }
+
+    /* =====================================================
+       16. PUBLIC API
+    ===================================================== */
+
+    global.AethraTranslator = Object.freeze({
+        version: VERSION,
+        detectLanguage,
+        normalize,
+        normalizeRomanUrdu,
+        translate,
+        translateToEnglish,
+        splitSentences,
+        getStatus
+    });
+
+    console.log(
+        "AETHRA Translator V" + VERSION + " loaded successfully.",
+        getStatus()
+    );
+
+})(window);
+
+/* =============== END AETHRA TRANSLATOR V2.1 =============== */

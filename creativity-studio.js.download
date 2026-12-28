@@ -1,0 +1,1430 @@
+
+/* =====================================================
+   AETHRA CREATIVITY STUDIO
+   Version 3.0
+
+   Image Studio — Multiple Reference Files
+   Document Studio
+   Spreadsheet Studio
+   Presentation Studio
+
+   Integrated with AETHRA Files Dimension.
+   ===================================================== */
+
+(() => {
+    "use strict";
+
+    const STORAGE_KEYS = {
+        spreadsheet: "aethraCreativitySpreadsheetV1",
+        presentation: "aethraCreativityPresentationV1"
+    };
+
+    let spreadsheetData = [];
+    let presentationSlides = [];
+
+    // Multiple Image Studio reference files
+    let referenceFiles = [];
+
+    const MAX_REFERENCE_FILES = 20;
+    const MAX_REFERENCE_FILE_SIZE = 15 * 1024 * 1024;
+
+    const ALLOWED_EXTENSIONS =
+        /\.(png|jpe?g|webp|pdf|txt|doc|docx)$/i;
+
+    /* =================================================
+       GENERAL HELPERS
+    ================================================= */
+
+    function notify(message) {
+        if (typeof window.showAethraToast === "function") {
+            window.showAethraToast(message);
+        } else {
+            console.info("AETHRA:", message);
+        }
+    }
+
+    function byId(id) {
+        return document.getElementById(id);
+    }
+
+    function escapeHTML(value) {
+        return String(value ?? "").replace(/[&<>"']/g, character => ({
+            "&": "&amp;",
+            "<": "&lt;",
+            ">": "&gt;",
+            '"': "&quot;",
+            "'": "&#39;"
+        })[character]);
+    }
+
+    function safeFilename(value, fallback) {
+        const name = String(value || fallback)
+            .trim()
+            .replace(/[<>:"/\\|?*\x00-\x1F]/g, "-")
+            .replace(/\s+/g, "-")
+            .replace(/^-+|-+$/g, "");
+
+        return (name || fallback).slice(0, 100);
+    }
+
+    function downloadFile(filename, content, type) {
+        const blob = new Blob([content], { type });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+
+        link.href = url;
+        link.download = filename;
+
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+
+        setTimeout(() => URL.revokeObjectURL(url), 1500);
+    }
+
+    function loadJSON(key, fallback) {
+        try {
+            const value = JSON.parse(
+                localStorage.getItem(key) || "null"
+            );
+
+            return value ?? fallback;
+        } catch (error) {
+            console.warn("Creativity data could not be loaded:", error);
+            return fallback;
+        }
+    }
+
+    function saveJSON(key, value) {
+        try {
+            localStorage.setItem(key, JSON.stringify(value));
+            return true;
+        } catch (error) {
+            console.error("Creativity data could not be saved:", error);
+            notify("Could not save this data in browser storage.");
+            return false;
+        }
+    }
+
+    async function copyText(text) {
+        if (!text.trim()) {
+            notify("There is nothing to copy yet.");
+            return false;
+        }
+
+        try {
+            if (navigator.clipboard && window.isSecureContext) {
+                await navigator.clipboard.writeText(text);
+            } else {
+                const temporary = document.createElement("textarea");
+
+                temporary.value = text;
+                temporary.style.position = "fixed";
+                temporary.style.opacity = "0";
+
+                document.body.appendChild(temporary);
+                temporary.select();
+
+                const copied = document.execCommand("copy");
+                temporary.remove();
+
+                if (!copied) {
+                    throw new Error("Copy operation was not successful.");
+                }
+            }
+
+            notify("Copied to clipboard.");
+            return true;
+
+        } catch (error) {
+            console.error("Clipboard error:", error);
+            notify("Could not copy. Please select and copy manually.");
+            return false;
+        }
+    }
+
+    /* =================================================
+       FILES DIMENSION INTEGRATION
+    ================================================= */
+
+    async function saveToFiles(options) {
+        const storage = window.AethraFileStorage;
+
+        if (!storage || typeof storage.saveFile !== "function") {
+            notify("AETHRA Files storage is unavailable.");
+            return false;
+        }
+
+        try {
+            const savedFile = await storage.saveFile({
+                name: options.name,
+                content: options.content,
+                mimeType: options.mimeType,
+                category: options.category,
+                source: "Creativity Studio"
+            });
+
+            if (!savedFile || !savedFile.id) {
+                throw new Error(
+                    "The storage engine did not confirm the saved file."
+                );
+            }
+
+            notify(`Saved "${savedFile.name}" to Files Dimension.`);
+            return true;
+
+        } catch (error) {
+            console.error("Could not save to Files Dimension:", error);
+            notify("Could not save this file. Please try again.");
+            return false;
+        }
+    }
+
+    function addSaveToFilesButton(anchor, id, handler) {
+        if (!anchor || byId(id)) return;
+
+        const button = document.createElement("button");
+
+        button.type = "button";
+        button.id = id;
+        button.className = "workspace-secondary files-save-action";
+        button.textContent = "Save to Files";
+        button.title = "Save a copy in AETHRA Files Dimension";
+
+        button.addEventListener("click", handler);
+
+        anchor.insertAdjacentElement("afterend", button);
+    }
+
+    /* =================================================
+       IMAGE STUDIO — MULTIPLE REFERENCES
+    ================================================= */
+
+    function getFileExtension(filename) {
+        const match = String(filename).match(/\.([^.]+)$/);
+        return match ? match[1].toLowerCase() : "";
+    }
+
+    function isAllowedReferenceFile(file) {
+        const extensionAllowed =
+            ALLOWED_EXTENSIONS.test(file.name);
+
+        const allowedMimeTypes = [
+            "image/png",
+            "image/jpeg",
+            "image/webp",
+            "application/pdf",
+            "text/plain",
+            "application/msword",
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        ];
+
+        return (
+            extensionAllowed ||
+            allowedMimeTypes.includes(file.type)
+        );
+    }
+
+    function getReferenceFileType(file) {
+        if (file.type.startsWith("image/")) {
+            return "Image";
+        }
+
+        const extension = getFileExtension(file.name);
+
+        const types = {
+            pdf: "PDF Document",
+            txt: "Text Document",
+            doc: "Word Document",
+            docx: "Word Document"
+        };
+
+        return types[extension] || "Document";
+    }
+
+    function getReferenceFileIcon(file) {
+        const extension = getFileExtension(file.name);
+
+        const icons = {
+            pdf: "📕",
+            txt: "📄",
+            doc: "📝",
+            docx: "📝"
+        };
+
+        return icons[extension] || "📄";
+    }
+
+    function formatFileSize(bytes) {
+        if (bytes < 1024) {
+            return `${bytes} B`;
+        }
+
+        if (bytes < 1024 * 1024) {
+            return `${(bytes / 1024).toFixed(1)} KB`;
+        }
+
+        return `${(bytes / 1024 / 1024).toFixed(2)} MB`;
+    }
+
+    function releaseReferenceFile(entry) {
+        if (entry && entry.url) {
+            URL.revokeObjectURL(entry.url);
+            entry.url = null;
+        }
+    }
+
+    function clearReferenceFiles() {
+        referenceFiles.forEach(releaseReferenceFile);
+        referenceFiles = [];
+
+        renderReferenceFiles();
+
+        const fileInput = byId("referenceImageInput");
+
+        if (fileInput) {
+            fileInput.value = "";
+        }
+    }
+
+    function renderReferenceFiles() {
+        const previewPanel = byId("referenceImagePreviewPanel");
+        const previewImage = byId("referenceImagePreview");
+        const imageName = byId("referenceImageName");
+        const removeButton = byId("removeReferenceImageBtn");
+
+        if (!previewPanel) return;
+
+        let list = byId("referenceFilesList");
+
+        if (!list) {
+            list = document.createElement("div");
+            list.id = "referenceFilesList";
+            list.className = "reference-files-list";
+
+            if (previewImage) {
+                previewImage.insertAdjacentElement("afterend", list);
+            } else {
+                previewPanel.appendChild(list);
+            }
+        }
+
+        list.replaceChildren();
+
+        if (previewImage) {
+            previewImage.hidden = true;
+            previewImage.removeAttribute("src");
+        }
+
+        referenceFiles.forEach((entry, index) => {
+            const file = entry.file;
+
+            const card = document.createElement("article");
+            card.className = "reference-file-card";
+
+            card.style.cssText = [
+                "display:flex",
+                "align-items:center",
+                "gap:12px",
+                "padding:12px",
+                "margin:10px 0",
+                "border:1px solid rgba(180,140,255,.25)",
+                "border-radius:12px",
+                "background:rgba(120,80,180,.08)",
+                "min-width:0"
+            ].join(";");
+
+            if (file.type.startsWith("image/") && entry.url) {
+                const image = document.createElement("img");
+
+                image.src = entry.url;
+                image.alt = file.name;
+                image.className = "reference-file-thumbnail";
+
+                image.style.cssText = [
+                    "width:76px",
+                    "height:76px",
+                    "object-fit:cover",
+                    "border-radius:9px",
+                    "flex-shrink:0"
+                ].join(";");
+
+                card.appendChild(image);
+
+            } else {
+                const icon = document.createElement("span");
+
+                icon.className = "reference-file-icon";
+                icon.textContent = getReferenceFileIcon(file);
+
+                icon.style.cssText = [
+                    "width:76px",
+                    "height:76px",
+                    "display:grid",
+                    "place-items:center",
+                    "font-size:32px",
+                    "flex-shrink:0",
+                    "background:rgba(150,110,220,.12)",
+                    "border-radius:9px"
+                ].join(";");
+
+                card.appendChild(icon);
+            }
+
+            const details = document.createElement("div");
+
+            details.className = "reference-file-details";
+            details.style.cssText =
+                "display:flex;flex-direction:column;gap:5px;min-width:0;flex:1";
+
+            const name = document.createElement("strong");
+
+            name.textContent = file.name;
+            name.title = file.name;
+            name.style.cssText =
+                "overflow-wrap:anywhere;font-size:13px";
+
+            const type = document.createElement("small");
+
+            type.textContent =
+                `${getReferenceFileType(file)} · ${formatFileSize(file.size)}`;
+
+            type.style.opacity = "0.7";
+
+            details.append(name, type);
+            card.appendChild(details);
+
+            const removeOneButton = document.createElement("button");
+
+            removeOneButton.type = "button";
+            removeOneButton.className = "workspace-secondary";
+            removeOneButton.textContent = "✕";
+            removeOneButton.title = `Remove ${file.name}`;
+            removeOneButton.setAttribute(
+                "aria-label",
+                `Remove ${file.name}`
+            );
+            removeOneButton.dataset.removeReferenceIndex = String(index);
+
+            removeOneButton.style.cssText =
+                "flex-shrink:0;padding:8px 11px";
+
+            card.appendChild(removeOneButton);
+            list.appendChild(card);
+        });
+
+        const hasFiles = referenceFiles.length > 0;
+
+        previewPanel.hidden = !hasFiles;
+
+        if (imageName) {
+            imageName.textContent = hasFiles
+                ? `${referenceFiles.length} of ${MAX_REFERENCE_FILES} reference file(s) selected`
+                : "";
+        }
+
+        if (removeButton) {
+            removeButton.textContent = "Remove All References";
+            removeButton.hidden = !hasFiles;
+        }
+    }
+
+    function addReferenceFiles(selectedFiles) {
+        let addedCount = 0;
+
+        for (const file of selectedFiles) {
+            if (!isAllowedReferenceFile(file)) {
+                notify(`Unsupported file type: ${file.name}`);
+                continue;
+            }
+
+            if (file.size > MAX_REFERENCE_FILE_SIZE) {
+                notify(`${file.name} exceeds the 15 MB limit.`);
+                continue;
+            }
+
+            const duplicate = referenceFiles.some(entry =>
+                entry.file.name === file.name &&
+                entry.file.size === file.size &&
+                entry.file.lastModified === file.lastModified
+            );
+
+            if (duplicate) {
+                notify(`${file.name} is already selected.`);
+                continue;
+            }
+
+            if (referenceFiles.length >= MAX_REFERENCE_FILES) {
+                notify(
+                    `Maximum ${MAX_REFERENCE_FILES} reference files allowed.`
+                );
+                break;
+            }
+
+            const entry = {
+                file,
+                url: file.type.startsWith("image/")
+                    ? URL.createObjectURL(file)
+                    : null
+            };
+
+            referenceFiles.push(entry);
+            addedCount++;
+        }
+
+        renderReferenceFiles();
+
+        if (addedCount > 0) {
+            notify(`${addedCount} reference file(s) added.`);
+        }
+    }
+
+    function initializeImageStudio() {
+        const prompt = byId("imagePrompt");
+        const copyButton = byId("copyImagePromptBtn");
+        const clearButton = byId("clearImagePromptBtn");
+
+        const fileInput = byId("referenceImageInput");
+        const removeButton = byId("removeReferenceImageBtn");
+
+        const generatedImage = byId("generatedImage");
+        const saveButton = byId("saveGeneratedImageToFilesBtn");
+        const downloadButton = byId("downloadGeneratedImageBtn");
+
+        if (!prompt || !copyButton || !clearButton) return;
+
+        // COPY PROMPT
+        if (copyButton.dataset.creativityBound !== "true") {
+            copyButton.dataset.creativityBound = "true";
+
+            copyButton.addEventListener("click", async () => {
+                await copyText(prompt.value);
+            });
+        }
+
+        // CLEAR PROMPT
+        if (clearButton.dataset.creativityBound !== "true") {
+            clearButton.dataset.creativityBound = "true";
+
+            clearButton.addEventListener("click", () => {
+                prompt.value = "";
+                prompt.focus();
+                notify("Image prompt cleared.");
+            });
+        }
+
+        // MULTIPLE REFERENCE FILE IMPORT
+        if (
+            fileInput &&
+            fileInput.dataset.multipleReferencesBound !== "true"
+        ) {
+            fileInput.dataset.multipleReferencesBound = "true";
+
+            fileInput.multiple = true;
+
+            fileInput.addEventListener("change", event => {
+                const selected = Array.from(
+                    event.target.files || []
+                );
+
+                if (!selected.length) return;
+
+                addReferenceFiles(selected);
+
+                // Allow selecting the same file again later.
+                fileInput.value = "";
+            });
+        }
+
+        // REMOVE ALL REFERENCE FILES
+        if (
+            removeButton &&
+            removeButton.dataset.multipleReferencesBound !== "true"
+        ) {
+            removeButton.dataset.multipleReferencesBound = "true";
+
+            removeButton.addEventListener("click", () => {
+                clearReferenceFiles();
+                notify("All reference files removed.");
+            });
+        }
+
+        // REMOVE INDIVIDUAL REFERENCE FILE
+        const previewPanel = byId("referenceImagePreviewPanel");
+
+        if (
+            previewPanel &&
+            previewPanel.dataset.referenceRemovalBound !== "true"
+        ) {
+            previewPanel.dataset.referenceRemovalBound = "true";
+
+            previewPanel.addEventListener("click", event => {
+                const button = event.target.closest(
+                    "[data-remove-reference-index]"
+                );
+
+                if (!button) return;
+
+                const index = Number(
+                    button.dataset.removeReferenceIndex
+                );
+
+                if (
+                    !Number.isInteger(index) ||
+                    index < 0 ||
+                    index >= referenceFiles.length
+                ) {
+                    return;
+                }
+
+                const removed = referenceFiles[index];
+
+                releaseReferenceFile(removed);
+                referenceFiles.splice(index, 1);
+
+                renderReferenceFiles();
+
+                notify(`Removed ${removed.file.name}.`);
+            });
+        }
+
+        renderReferenceFiles();
+
+        // SAVE GENERATED IMAGE TO FILES
+        if (
+            saveButton &&
+            saveButton.dataset.creativityBound !== "true"
+        ) {
+            saveButton.dataset.creativityBound = "true";
+            saveButton.disabled = true;
+
+            saveButton.addEventListener("click", async () => {
+                if (
+                    !generatedImage ||
+                    !generatedImage.src ||
+                    generatedImage.hidden
+                ) {
+                    notify("No generated image is available yet.");
+                    return;
+                }
+
+                try {
+                    const response = await fetch(generatedImage.src);
+
+                    if (!response.ok) {
+                        throw new Error("Image could not be accessed.");
+                    }
+
+                    const blob = await response.blob();
+
+                    if (!blob.type.startsWith("image/")) {
+                        throw new Error("Invalid image file.");
+                    }
+
+                    const extension = {
+                        "image/png": "png",
+                        "image/jpeg": "jpg",
+                        "image/webp": "webp"
+                    }[blob.type] || "png";
+
+                    await saveToFiles({
+                        name: `aethra-image-${Date.now()}.${extension}`,
+                        content: blob,
+                        mimeType: blob.type,
+                        category: "images"
+                    });
+
+                } catch (error) {
+                    console.error("Generated image save failed:", error);
+                    notify("Could not save the generated image.");
+                }
+            });
+        }
+
+        // DOWNLOAD GENERATED IMAGE
+        if (
+            downloadButton &&
+            downloadButton.dataset.creativityBound !== "true"
+        ) {
+            downloadButton.dataset.creativityBound = "true";
+            downloadButton.disabled = true;
+
+            downloadButton.addEventListener("click", async () => {
+                if (
+                    !generatedImage ||
+                    !generatedImage.src ||
+                    generatedImage.hidden
+                ) {
+                    notify("No generated image is available yet.");
+                    return;
+                }
+
+                try {
+                    const response = await fetch(generatedImage.src);
+
+                    if (!response.ok) {
+                        throw new Error("Image download failed.");
+                    }
+
+                    const blob = await response.blob();
+                    const url = URL.createObjectURL(blob);
+
+                    const link = document.createElement("a");
+                    link.href = url;
+                    link.download = `aethra-image-${Date.now()}.png`;
+
+                    document.body.appendChild(link);
+                    link.click();
+                    link.remove();
+
+                    setTimeout(() => URL.revokeObjectURL(url), 2000);
+
+                    notify("Image downloaded.");
+
+                } catch (error) {
+                    console.error("Image download failed:", error);
+                    notify("Could not download the image.");
+                }
+            });
+        }
+
+        console.info("AETHRA Image Studio V3 initialized.");
+    }
+
+    /* =================================================
+       DOCUMENT STUDIO
+    ================================================= */
+
+    function initializeDocumentStudio() {
+        const titleInput = byId("studioDocumentTitle");
+        const contentInput = byId("studioDocumentBody");
+
+        const saveButton = byId("saveStudioDocumentBtn");
+        const wordButton = byId("exportWordBtn");
+        const pdfButton = byId("exportPdfBtn");
+
+        if (!titleInput || !contentInput) return;
+
+        if (saveButton && saveButton.dataset.creativityBound !== "true") {
+            saveButton.dataset.creativityBound = "true";
+
+            saveButton.addEventListener("click", async () => {
+                const title = titleInput.value.trim();
+                const content = contentInput.value;
+
+                if (!title && !content.trim()) {
+                    notify("Write a title or some document content first.");
+                    return;
+                }
+
+                if (
+                    !window.AethraStorage ||
+                    typeof window.AethraStorage.saveDocument !== "function"
+                ) {
+                    notify("AETHRA document storage is unavailable.");
+                    return;
+                }
+
+                try {
+                    await window.AethraStorage.saveDocument({
+                        title: title || "Untitled creative document",
+                        content
+                    });
+
+                    if (typeof window.renderDocuments === "function") {
+                        await window.renderDocuments();
+                    }
+
+                    notify("Saved to My Documents.");
+
+                } catch (error) {
+                    console.error("Document save failed:", error);
+                    notify("Could not save the document.");
+                }
+            });
+        }
+
+        addSaveToFilesButton(
+            saveButton,
+            "saveDocumentToFilesBtn",
+            async () => {
+                const title = titleInput.value.trim() || "Untitled Document";
+                const content = contentInput.value;
+
+                if (!content.trim() && !titleInput.value.trim()) {
+                    notify("Write something before saving.");
+                    return;
+                }
+
+                await saveToFiles({
+                    name: safeFilename(title, "document") + ".txt",
+                    content,
+                    mimeType: "text/plain;charset=utf-8",
+                    category: "documents"
+                });
+            }
+        );
+
+        if (wordButton && wordButton.dataset.creativityBound !== "true") {
+            wordButton.dataset.creativityBound = "true";
+
+            wordButton.addEventListener("click", () => {
+                const title = titleInput.value.trim() || "Untitled Document";
+                const content = contentInput.value;
+
+                if (!content.trim() && !titleInput.value.trim()) {
+                    notify("Write something before exporting.");
+                    return;
+                }
+
+                const html = `<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>${escapeHTML(title)}</title>
+<style>
+body {
+    font-family: Arial, sans-serif;
+    max-width: 850px;
+    margin: 50px auto;
+    padding: 25px;
+    line-height: 1.7;
+    color: #222;
+}
+h1 { margin-bottom: 25px; }
+.document-content { white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<h1>${escapeHTML(title)}</h1>
+<div class="document-content">${escapeHTML(content)}</div>
+</body>
+</html>`;
+
+                downloadFile(
+                    safeFilename(title, "document") + ".doc",
+                    html,
+                    "application/msword;charset=utf-8"
+                );
+
+                notify("Word-compatible document exported.");
+            });
+        }
+
+        if (pdfButton && pdfButton.dataset.creativityBound !== "true") {
+            pdfButton.dataset.creativityBound = "true";
+
+            pdfButton.addEventListener("click", () => {
+                const title = titleInput.value.trim() || "Untitled Document";
+                const content = contentInput.value;
+
+                if (!titleInput.value.trim() && !content.trim()) {
+                    notify("Write something before printing.");
+                    return;
+                }
+
+                const printWindow = window.open("", "_blank");
+
+                if (!printWindow) {
+                    notify("Allow pop-ups in Chrome to print the document.");
+                    return;
+                }
+
+                printWindow.document.open();
+
+                printWindow.document.write(`<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>${escapeHTML(title)}</title>
+<style>
+body {
+    font-family: Arial, sans-serif;
+    max-width: 850px;
+    margin: 40px auto;
+    padding: 20px;
+    color: #222;
+    line-height: 1.7;
+}
+h1 { margin-bottom: 25px; }
+.content { white-space: pre-wrap; }
+@media print {
+    body { margin: 0; }
+}
+</style>
+</head>
+<body>
+<h1>${escapeHTML(title)}</h1>
+<div class="content">${escapeHTML(content)}</div>
+</body>
+</html>`);
+
+                printWindow.document.close();
+
+                printWindow.onload = () => {
+                    printWindow.focus();
+                    printWindow.print();
+                };
+            });
+        }
+
+        console.info("AETHRA Document Studio initialized.");
+    }
+
+    /* =================================================
+       SPREADSHEET STUDIO
+    ================================================= */
+
+    function defaultSpreadsheet() {
+        return Array.from(
+            { length: 6 },
+            () => ["", "", "", ""]
+        );
+    }
+
+    function initializeSpreadsheet() {
+        const table = byId("creativeSpreadsheet");
+
+        if (!table) return;
+
+        spreadsheetData = loadJSON(
+            STORAGE_KEYS.spreadsheet,
+            defaultSpreadsheet()
+        );
+
+        if (
+            !Array.isArray(spreadsheetData) ||
+            !spreadsheetData.length ||
+            !spreadsheetData.every(
+                row => Array.isArray(row) && row.length
+            )
+        ) {
+            spreadsheetData = defaultSpreadsheet();
+        }
+
+        renderSpreadsheet();
+
+        const addRowButton = byId("addSpreadsheetRowBtn");
+        const addColumnButton = byId("addSpreadsheetColumnBtn");
+        const exportButton = byId("exportSpreadsheetBtn");
+
+        if (
+            addRowButton &&
+            addRowButton.dataset.creativityBound !== "true"
+        ) {
+            addRowButton.dataset.creativityBound = "true";
+            addRowButton.addEventListener("click", addSpreadsheetRow);
+        }
+
+        if (
+            addColumnButton &&
+            addColumnButton.dataset.creativityBound !== "true"
+        ) {
+            addColumnButton.dataset.creativityBound = "true";
+            addColumnButton.addEventListener("click", addSpreadsheetColumn);
+        }
+
+        if (
+            exportButton &&
+            exportButton.dataset.creativityBound !== "true"
+        ) {
+            exportButton.dataset.creativityBound = "true";
+            exportButton.addEventListener("click", exportSpreadsheet);
+        }
+
+        addSaveToFilesButton(
+            exportButton,
+            "saveSpreadsheetToFilesBtn",
+            async () => {
+                const csv = createSpreadsheetCSV();
+
+                await saveToFiles({
+                    name: "aethra-spreadsheet.csv",
+                    content: "\uFEFF" + csv,
+                    mimeType: "text/csv;charset=utf-8",
+                    category: "spreadsheets"
+                });
+            }
+        );
+
+        if (table.dataset.creativityBound !== "true") {
+            table.dataset.creativityBound = "true";
+
+            table.addEventListener("input", event => {
+                const cell = event.target.closest("[data-row][data-col]");
+
+                if (!cell) return;
+
+                const row = Number(cell.dataset.row);
+                const column = Number(cell.dataset.col);
+
+                if (
+                    !Number.isInteger(row) ||
+                    !Number.isInteger(column) ||
+                    !spreadsheetData[row] ||
+                    column < 0 ||
+                    column >= spreadsheetData[row].length
+                ) {
+                    return;
+                }
+
+                spreadsheetData[row][column] = cell.value;
+
+                saveJSON(
+                    STORAGE_KEYS.spreadsheet,
+                    spreadsheetData
+                );
+            });
+        }
+
+        console.info("AETHRA Spreadsheet Studio initialized.");
+    }
+
+    function columnName(index) {
+        let result = "";
+        let number = index + 1;
+
+        while (number > 0) {
+            const remainder = (number - 1) % 26;
+
+            result =
+                String.fromCharCode(65 + remainder) + result;
+
+            number = Math.floor((number - 1) / 26);
+        }
+
+        return result;
+    }
+
+    function renderSpreadsheet() {
+        const table = byId("creativeSpreadsheet");
+        if (!table) return;
+
+        table.replaceChildren();
+
+        const body = document.createElement("tbody");
+        const columnCount = spreadsheetData[0]?.length || 4;
+
+        const headerRow = document.createElement("tr");
+        const corner = document.createElement("th");
+
+        corner.textContent = "#";
+        headerRow.appendChild(corner);
+
+        for (let column = 0; column < columnCount; column++) {
+            const heading = document.createElement("th");
+
+            heading.textContent = columnName(column);
+            headerRow.appendChild(heading);
+        }
+
+        body.appendChild(headerRow);
+
+        spreadsheetData.forEach((row, rowIndex) => {
+            const tableRow = document.createElement("tr");
+
+            const rowHeading = document.createElement("th");
+
+            rowHeading.textContent = String(rowIndex + 1);
+            tableRow.appendChild(rowHeading);
+
+            row.forEach((value, columnIndex) => {
+                const cell = document.createElement("td");
+                const input = document.createElement("input");
+
+                input.type = "text";
+                input.value = String(value ?? "");
+                input.dataset.row = String(rowIndex);
+                input.dataset.col = String(columnIndex);
+
+                input.setAttribute(
+                    "aria-label",
+                    `Cell ${columnName(columnIndex)}${rowIndex + 1}`
+                );
+
+                cell.appendChild(input);
+                tableRow.appendChild(cell);
+            });
+
+            body.appendChild(tableRow);
+        });
+
+        table.appendChild(body);
+    }
+
+    function addSpreadsheetRow() {
+        const columnCount = spreadsheetData[0]?.length || 4;
+
+        spreadsheetData.push(
+            Array(columnCount).fill("")
+        );
+
+        saveJSON(STORAGE_KEYS.spreadsheet, spreadsheetData);
+        renderSpreadsheet();
+
+        notify("Spreadsheet row added.");
+    }
+
+    function addSpreadsheetColumn() {
+        spreadsheetData.forEach(row => row.push(""));
+
+        saveJSON(STORAGE_KEYS.spreadsheet, spreadsheetData);
+        renderSpreadsheet();
+
+        notify("Spreadsheet column added.");
+    }
+
+    function createSpreadsheetCSV() {
+        const columnCount = spreadsheetData[0]?.length || 4;
+
+        const rows = [
+            ["", ...Array.from(
+                { length: columnCount },
+                (_, index) => columnName(index)
+            )],
+            ...spreadsheetData.map(
+                (row, index) => [String(index + 1), ...row]
+            )
+        ];
+
+        return rows.map(row =>
+            row.map(value => {
+                const text = String(value ?? "");
+                return `"${text.replace(/"/g, '""')}"`;
+            }).join(",")
+        ).join("\r\n");
+    }
+
+    function exportSpreadsheet() {
+        const csv = createSpreadsheetCSV();
+
+        downloadFile(
+            "aethra-spreadsheet.csv",
+            "\uFEFF" + csv,
+            "text/csv;charset=utf-8"
+        );
+
+        notify("Spreadsheet exported as CSV.");
+    }
+
+    /* =================================================
+       PRESENTATION STUDIO
+    ================================================= */
+
+    function initializePresentationStudio() {
+        presentationSlides = loadJSON(
+            STORAGE_KEYS.presentation,
+            [
+                {
+                    title: "Welcome",
+                    body: "Write your first slide here."
+                }
+            ]
+        );
+
+        if (
+            !Array.isArray(presentationSlides) ||
+            !presentationSlides.length
+        ) {
+            presentationSlides = [
+                {
+                    title: "Welcome",
+                    body: "Write your first slide here."
+                }
+            ];
+        }
+
+        renderPresentationSlides();
+
+        const addButton = byId("addPresentationSlideBtn");
+        const exportButton = byId("exportPresentationBtn");
+
+        if (
+            addButton &&
+            addButton.dataset.creativityBound !== "true"
+        ) {
+            addButton.dataset.creativityBound = "true";
+            addButton.addEventListener("click", addPresentationSlide);
+        }
+
+        if (
+            exportButton &&
+            exportButton.dataset.creativityBound !== "true"
+        ) {
+            exportButton.dataset.creativityBound = "true";
+            exportButton.addEventListener("click", exportPresentation);
+        }
+
+        addSaveToFilesButton(
+            exportButton,
+            "savePresentationToFilesBtn",
+            async () => {
+                const title =
+                    byId("presentationTitle")?.value.trim() ||
+                    "AETHRA Presentation";
+
+                const html = createPresentationHTML(title);
+
+                await saveToFiles({
+                    name: safeFilename(title, "aethra-presentation") + ".html",
+                    content: html,
+                    mimeType: "text/html;charset=utf-8",
+                    category: "presentations"
+                });
+            }
+        );
+
+        console.info("AETHRA Presentation Studio initialized.");
+    }
+
+    function renderPresentationSlides() {
+        const container = byId("presentationSlides");
+        if (!container) return;
+
+        container.replaceChildren();
+
+        presentationSlides.forEach((slide, index) => {
+            const card = document.createElement("article");
+
+            card.className = "presentation-slide-card";
+
+            const heading = document.createElement("h4");
+            heading.textContent = `SLIDE ${index + 1}`;
+
+            const titleLabel = document.createElement("label");
+            titleLabel.textContent = "Slide heading";
+
+            const titleInput = document.createElement("input");
+
+            titleInput.type = "text";
+            titleInput.maxLength = 160;
+            titleInput.value = slide.title || "";
+            titleInput.dataset.slideIndex = String(index);
+            titleInput.dataset.slideField = "title";
+
+            titleLabel.appendChild(titleInput);
+
+            const bodyLabel = document.createElement("label");
+            bodyLabel.textContent = "Slide content";
+
+            const bodyInput = document.createElement("textarea");
+
+            bodyInput.rows = 5;
+            bodyInput.value = slide.body || "";
+            bodyInput.dataset.slideIndex = String(index);
+            bodyInput.dataset.slideField = "body";
+
+            bodyLabel.appendChild(bodyInput);
+
+            const actions = document.createElement("div");
+            actions.className = "studio-actions";
+
+            const removeButton = document.createElement("button");
+
+            removeButton.type = "button";
+            removeButton.className = "workspace-secondary";
+            removeButton.textContent = "Remove Slide";
+            removeButton.dataset.removeSlide = String(index);
+
+            removeButton.disabled = presentationSlides.length <= 1;
+
+            actions.appendChild(removeButton);
+
+            card.append(
+                heading,
+                titleLabel,
+                bodyLabel,
+                actions
+            );
+
+            container.appendChild(card);
+        });
+
+        container.oninput = event => {
+            const field = event.target.dataset.slideField;
+
+            if (!field) return;
+
+            const index = Number(
+                event.target.dataset.slideIndex
+            );
+
+            if (
+                !Number.isInteger(index) ||
+                !presentationSlides[index]
+            ) {
+                return;
+            }
+
+            presentationSlides[index][field] =
+                event.target.value;
+
+            saveJSON(
+                STORAGE_KEYS.presentation,
+                presentationSlides
+            );
+        };
+
+        container.onclick = event => {
+            const button = event.target.closest("[data-remove-slide]");
+
+            if (!button) return;
+
+            if (presentationSlides.length <= 1) return;
+
+            const index = Number(button.dataset.removeSlide);
+
+            if (!Number.isInteger(index)) return;
+
+            presentationSlides.splice(index, 1);
+
+            saveJSON(
+                STORAGE_KEYS.presentation,
+                presentationSlides
+            );
+
+            renderPresentationSlides();
+
+            notify("Slide removed.");
+        };
+    }
+
+    function addPresentationSlide() {
+        presentationSlides.push({
+            title: "New Slide",
+            body: ""
+        });
+
+        saveJSON(
+            STORAGE_KEYS.presentation,
+            presentationSlides
+        );
+
+        renderPresentationSlides();
+
+        notify("New slide added.");
+    }
+
+    function createPresentationHTML(title) {
+        const slidesHTML = presentationSlides.map(
+            (slide, index) => `
+                <section class="slide">
+                    <span>SLIDE ${index + 1}</span>
+                    <h1>${escapeHTML(slide.title)}</h1>
+                    <div>${escapeHTML(slide.body)}</div>
+                    <small>${index + 1} / ${presentationSlides.length}</small>
+                </section>
+            `
+        ).join("\n");
+
+        return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${escapeHTML(title)}</title>
+<style>
+* { box-sizing: border-box; }
+body {
+    margin: 0;
+    font-family: "Segoe UI", Arial, sans-serif;
+    background: #090812;
+    color: #f5f1ff;
+}
+header {
+    padding: 20px;
+    text-align: center;
+    color: #dfcaff;
+}
+.slide {
+    min-height: 90vh;
+    margin: 25px auto;
+    padding: 70px 9%;
+    max-width: 1200px;
+    background: linear-gradient(140deg,#211633,#090812);
+    border: 1px solid #75519a;
+    border-radius: 18px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+}
+.slide > span { color: #bd9dff; letter-spacing: 3px; }
+.slide h1 { font-size: clamp(30px,5vw,54px); }
+.slide div { white-space: pre-wrap; font-size: 20px; line-height: 1.7; }
+.slide small { margin-top: 35px; opacity: .6; }
+@media print {
+    body { background: white; color: black; }
+    .slide { page-break-after: always; min-height: 90vh; color: black; }
+}
+</style>
+</head>
+<body>
+<header><h2>${escapeHTML(title)}</h2></header>
+${slidesHTML}
+</body>
+</html>`;
+    }
+
+    function exportPresentation() {
+        const title =
+            byId("presentationTitle")?.value.trim() ||
+            "AETHRA Presentation";
+
+        const html = createPresentationHTML(title);
+
+        downloadFile(
+            safeFilename(title, "aethra-presentation") + ".html",
+            html,
+            "text/html;charset=utf-8"
+        );
+
+        notify("HTML presentation exported.");
+    }
+
+    /* =================================================
+       INITIALIZATION
+    ================================================= */
+
+    function initializeCreativityStudio() {
+        initializeImageStudio();
+        initializeDocumentStudio();
+        initializeSpreadsheet();
+        initializePresentationStudio();
+
+        console.info(
+            "AETHRA Creativity Studio V3.0 initialized."
+        );
+    }
+
+    window.AethraCreativityStudio = Object.freeze({
+        initialize: initializeCreativityStudio,
+
+        getSpreadsheet: () =>
+            spreadsheetData.map(row => row.slice()),
+
+        getPresentationSlides: () =>
+            presentationSlides.map(slide => ({ ...slide })),
+
+        getReferenceFiles: () =>
+            referenceFiles.map(entry => ({
+                name: entry.file.name,
+                type: entry.file.type,
+                size: entry.file.size
+            })),
+
+        clearReferenceFiles
+    });
+
+    if (document.readyState === "loading") {
+        document.addEventListener(
+            "DOMContentLoaded",
+            initializeCreativityStudio,
+            { once: true }
+        );
+    } else {
+        initializeCreativityStudio();
+    }
+
+})();
+
+

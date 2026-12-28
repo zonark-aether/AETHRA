@@ -1,0 +1,2549 @@
+
+/* =========================================================
+   AETHRA FILES STUDIO
+   Version 8.2
+   Video Import | Video Preview | Video Download
+   Word Preview Recovery | Excel Formatting | PowerPoint Preview
+   Compatible with AethraFileStorage 2.1
+========================================================= */
+
+(() => {
+    "use strict";
+
+    const STORAGE = () => window.AethraFileStorage;
+
+    const LIBRARIES = {
+        docx: "https://cdn.jsdelivr.net/npm/docx-preview@0.3.6/dist/docx-preview.min.js",
+        mammoth: "https://cdn.jsdelivr.net/npm/mammoth@1.8.0/mammoth.browser.min.js",
+        exceljs: "https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js",
+        jszip: "https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"
+    };
+
+    const VIDEO_EXTENSIONS = [
+        "mp4", "webm", "ogv", "ogg", "mov", "m4v",
+        "mkv", "avi", "wmv", "flv", "mpeg", "mpg",
+        "3gp", "3g2", "ts", "mts", "m2ts"
+    ];
+
+    const libraryPromises = {};
+    let initialized = false;
+    let initializing = false;
+    let container = null;
+    let mountObserver = null;
+    let activeCategory = "all";
+    let searchText = "";
+    let sortBy = "updatedAt";
+    let viewMode = "grid";
+
+    const previewURLs = new Set();
+    const thumbnailURLs = new Map();
+    let refreshNumber = 0;
+
+    const categories = [
+        { id: "all", name: "All Files", icon: "📁" },
+        { id: "images", name: "Images", icon: "🖼️" },
+        { id: "videos", name: "Videos", icon: "🎬" },
+        { id: "documents", name: "Documents", icon: "📄" },
+        { id: "spreadsheets", name: "Spreadsheets", icon: "📊" },
+        { id: "presentations", name: "Presentations", icon: "📽️" }
+    ];
+
+    const $ = (selector, root = container) =>
+        root ? root.querySelector(selector) : null;
+
+    const $$ = (selector, root = container) =>
+        root ? Array.from(root.querySelectorAll(selector)) : [];
+
+    function escapeHTML(value) {
+        return String(value ?? "").replace(/[&<>"']/g, char => ({
+            "&": "&amp;",
+            "<": "&lt;",
+            ">": "&gt;",
+            '"': "&quot;",
+            "'": "&#039;"
+        })[char]);
+    }
+
+    function formatSize(bytes) {
+        bytes = Number(bytes) || 0;
+
+        if (bytes < 1024) return `${bytes} B`;
+        if (bytes < 1048576) return `${(bytes / 1024).toFixed(1)} KB`;
+        if (bytes < 1073741824) return `${(bytes / 1048576).toFixed(1)} MB`;
+
+        return `${(bytes / 1073741824).toFixed(2)} GB`;
+    }
+
+    function formatDate(value) {
+        if (!value) return "Date unavailable";
+
+        const date = new Date(value);
+
+        return Number.isNaN(date.getTime())
+            ? "Date unavailable"
+            : date.toLocaleString();
+    }
+
+    function extension(name) {
+        const parts = String(name || "").split(".");
+        return parts.length > 1 ? parts.pop().toLowerCase() : "file";
+    }
+
+    function isVideoFile(file) {
+        const ext = extension(file?.name);
+        const mime = String(
+            file?.mimeType || file?.type || file?.blob?.type || ""
+        ).toLowerCase();
+
+        return (
+            file?.category === "videos" ||
+            mime.startsWith("video/") ||
+            VIDEO_EXTENSIONS.includes(ext)
+        );
+    }
+
+    function fileIcon(file) {
+        const ext = extension(file.name);
+
+        if (file.category === "images") return "🖼️";
+        if (isVideoFile(file)) return "🎬";
+        if (ext === "pdf") return "📕";
+        if (["doc", "docx", "rtf"].includes(ext)) return "📘";
+        if (["xls", "xlsx", "csv", "ods"].includes(ext)) return "📗";
+        if (["ppt", "pptx", "odp"].includes(ext)) return "📙";
+        if (["txt", "md", "json"].includes(ext)) return "📝";
+
+        return "📄";
+    }
+
+    function libraryGlobal(name) {
+        const globals = {
+            docx: () => window.docx,
+            mammoth: () => window.mammoth,
+            exceljs: () => window.ExcelJS,
+            jszip: () => window.JSZip
+        };
+
+        return globals[name]?.();
+    }
+
+    function loadLibrary(name) {
+        const existing = libraryGlobal(name);
+
+        if (existing) return Promise.resolve(existing);
+
+        if (!LIBRARIES[name]) {
+            return Promise.reject(new Error("Unknown preview library."));
+        }
+
+        if (!libraryPromises[name]) {
+            libraryPromises[name] = new Promise((resolve, reject) => {
+                const script = document.createElement("script");
+
+                script.src = LIBRARIES[name];
+                script.async = true;
+
+                script.onload = () => {
+                    const library = libraryGlobal(name);
+
+                    if (library) {
+                        resolve(library);
+                    } else {
+                        delete libraryPromises[name];
+
+                        reject(
+                            new Error(
+                                `${name} loaded, but its browser API was not found.`
+                            )
+                        );
+                    }
+                };
+
+                script.onerror = () => {
+                    delete libraryPromises[name];
+
+                    reject(
+                        new Error(
+                            `Could not load ${name}. Check your internet connection.`
+                        )
+                    );
+                };
+
+                document.head.appendChild(script);
+            });
+        }
+
+        return libraryPromises[name];
+    }
+
+    function createInterface() {
+        const mount = document.getElementById("filesStudioMount");
+
+        if (!mount) return false;
+
+        let view = document.getElementById("filesStudioView");
+
+        if (!view) {
+            view = document.createElement("div");
+            view.id = "filesStudioView";
+            mount.appendChild(view);
+        } else if (!mount.contains(view)) {
+            mount.appendChild(view);
+        }
+
+        container = view;
+
+        return true;
+    }
+
+    function buildInterface() {
+        container.innerHTML = `
+            <div class="files-studio">
+
+                <header class="files-header">
+                    <div class="files-heading">
+                        <span class="files-eyebrow">AETHRA FILE MANAGEMENT</span>
+                        <h2>My Files</h2>
+                        <p>Your personal file library, organized in one place.</p>
+                    </div>
+
+                    <div class="files-actions">
+                        <button class="files-btn primary"
+                            type="button" data-files-import>
+                            ＋ Import Files
+                        </button>
+
+                        <button class="files-btn"
+                            type="button" data-files-refresh>
+                            ↻ Refresh
+                        </button>
+                    </div>
+                </header>
+
+                <input type="file"
+                    data-files-input
+                    multiple
+                    hidden>
+
+                <section class="files-storage-card">
+                    <div class="files-storage-icon">▤</div>
+
+                    <div class="files-storage-info">
+                        <strong>Browser Storage</strong>
+                        <span data-files-storage-text>Checking storage...</span>
+
+                        <div class="files-storage-bar">
+                            <span data-files-storage-bar></span>
+                        </div>
+                    </div>
+
+                    <strong class="files-count" data-files-count>
+                        0 files
+                    </strong>
+                </section>
+
+                <div class="files-toolbar">
+                    <label class="files-search-wrap">
+                        <span>⌕</span>
+
+                        <input class="files-search"
+                            type="search"
+                            placeholder="Search your files..."
+                            aria-label="Search files"
+                            data-files-search>
+                    </label>
+
+                    <select class="files-filter"
+                        aria-label="Sort files"
+                        data-files-sort>
+
+                        <option value="updatedAt">Recently updated</option>
+                        <option value="name">Name A–Z</option>
+                        <option value="createdAt">Date created</option>
+                    </select>
+                </div>
+
+                <section class="files-categories"
+                    data-files-categories>
+
+                    ${categories.map(category => `
+                        <button type="button"
+                            class="files-category ${category.id === "all" ? "active" : ""}"
+                            data-files-category="${category.id}">
+
+                            <span class="category-icon">${category.icon}</span>
+                            <strong>${category.name}</strong>
+                            <small data-files-category-count="${category.id}">0</small>
+
+                        </button>
+                    `).join("")}
+
+                </section>
+
+                <section class="files-list-panel">
+
+                    <div class="files-list-heading">
+                        <div>
+                            <h3>Your Library</h3>
+                            <p>Files saved inside AETHRA</p>
+                        </div>
+
+                        <span data-files-result-count>0 results</span>
+                    </div>
+
+                    <div class="files-list"
+                        data-files-list
+                        data-view="grid">
+
+                        <div class="files-empty">
+                            <span class="files-empty-icon">📂</span>
+                            <strong>Your library is ready.</strong>
+                            <p>Import a file to get started.</p>
+                        </div>
+
+                    </div>
+
+                    <div class="files-view-footer">
+                        <span>Display</span>
+
+                        <button type="button"
+                            class="files-view-button active"
+                            data-view-mode="grid">
+                            ▦ Thumbnails
+                        </button>
+
+                        <button type="button"
+                            class="files-view-button"
+                            data-view-mode="list">
+                            ☰ List
+                        </button>
+                    </div>
+
+                </section>
+
+                <p class="files-storage-note">
+                    Imported files are copied into AETHRA's browser storage.
+                    Your original PC files are not modified.
+                </p>
+
+                <div class="files-notice" data-files-notice hidden></div>
+
+            </div>
+
+            <div data-files-modal-root></div>
+        `;
+
+        attachEvents();
+        updateViewMode();
+    }
+
+    function attachEvents() {
+        const input = $("[data-files-input]");
+
+        $("[data-files-import]").addEventListener("click", () => {
+            input.click();
+        });
+
+        input.addEventListener("change", async () => {
+            const files = Array.from(input.files || []);
+
+            if (files.length) {
+                await importFiles(files);
+            }
+
+            input.value = "";
+        });
+
+        $("[data-files-refresh]").addEventListener("click", refresh);
+
+        $("[data-files-search]").addEventListener("input", event => {
+            searchText = event.target.value.trim();
+            refresh();
+        });
+
+        $("[data-files-sort]").addEventListener("change", event => {
+            sortBy = event.target.value;
+            refresh();
+        });
+
+        $("[data-files-categories]").addEventListener("click", event => {
+            const button = event.target.closest("[data-files-category]");
+
+            if (!button) return;
+
+            activeCategory = button.dataset.filesCategory;
+
+            $$("[data-files-category]").forEach(item => {
+                item.classList.toggle("active", item === button);
+            });
+
+            refresh();
+        });
+
+        $("[data-files-list]").addEventListener(
+            "click",
+            handleFileAction
+        );
+
+        $(".files-view-footer").addEventListener("click", event => {
+            const button = event.target.closest("[data-view-mode]");
+
+            if (button) {
+                setViewMode(button.dataset.viewMode);
+            }
+        });
+
+        $("[data-files-modal-root]").addEventListener(
+            "click",
+            handlePreviewClick
+        );
+
+        document.addEventListener("keydown", handlePreviewKeydown);
+    }
+
+    /* =====================================================
+       PREVIEW WINDOW CONTROLS
+    ===================================================== */
+
+    function handlePreviewClick(event) {
+        if (
+            event.target.closest("[data-preview-close]") ||
+            event.target.classList.contains("files-preview-overlay")
+        ) {
+            closePreview();
+            return;
+        }
+
+        const minimize = event.target.closest("[data-preview-minimize]");
+
+        if (minimize) {
+            const win = minimize.closest(".files-preview-window");
+
+            if (win) {
+                win.classList.remove("is-maximized");
+                win.classList.add("is-minimized");
+
+                const button = win.querySelector("[data-preview-maximize]");
+
+                if (button) {
+                    button.textContent = "□";
+                    button.title = "Maximize";
+                }
+            }
+
+            return;
+        }
+
+        const maximize = event.target.closest("[data-preview-maximize]");
+
+        if (maximize) {
+            const win = maximize.closest(".files-preview-window");
+
+            if (!win) return;
+
+            win.classList.remove("is-minimized");
+            win.classList.toggle("is-maximized");
+
+            const state = win.classList.contains("is-maximized");
+
+            maximize.textContent = state ? "↙" : "□";
+            maximize.title = state ? "Restore size" : "Maximize";
+
+            maximize.setAttribute(
+                "aria-label",
+                state ? "Restore preview size" : "Maximize preview"
+            );
+
+            return;
+        }
+
+        const restore = event.target.closest("[data-preview-restore]");
+
+        if (restore) {
+            restore.closest(".files-preview-window")
+                ?.classList.remove("is-minimized");
+
+            return;
+        }
+
+        const download = event.target.closest("[data-preview-download]");
+
+        if (download) {
+            STORAGE().downloadFile(download.dataset.previewDownload)
+                .catch(showError);
+
+            return;
+        }
+
+        const sheetButton = event.target.closest("[data-sheet-index]");
+
+        if (sheetButton) {
+            const viewer = sheetButton.closest("[data-office-viewer]");
+
+            if (viewer) {
+                renderExcelSheet(
+                    viewer,
+                    Number(sheetButton.dataset.sheetIndex)
+                );
+            }
+
+            return;
+        }
+
+        const slideButton = event.target.closest("[data-slide-action]");
+
+        if (slideButton) {
+            const viewer = slideButton.closest("[data-pptx-viewer]");
+
+            if (!viewer) return;
+
+            let index = viewer._slideIndex || 0;
+
+            index += slideButton.dataset.slideAction === "next" ? 1 : -1;
+
+            renderPowerPointSlide(viewer, index);
+        }
+    }
+
+    function handlePreviewKeydown(event) {
+        if ($(".files-preview-overlay") && event.key === "Escape") {
+            closePreview();
+        }
+    }
+
+    function setViewMode(mode) {
+        if (!["grid", "list"].includes(mode)) return;
+
+        viewMode = mode;
+        updateViewMode();
+    }
+
+    function updateViewMode() {
+        if (!container) return;
+
+        const list = $("[data-files-list]");
+
+        if (list) {
+            list.dataset.view = viewMode;
+        }
+
+        $$("[data-view-mode]").forEach(button => {
+            button.classList.toggle(
+                "active",
+                button.dataset.viewMode === viewMode
+            );
+        });
+    }
+
+    /* =====================================================
+       FILE IMPORT
+       Supports images, videos and other file types.
+    ===================================================== */
+
+    async function importFiles(files) {
+        if (!STORAGE()) {
+            showMessage("AETHRA storage engine is unavailable.", true);
+            return;
+        }
+
+        let successful = 0;
+        let failed = 0;
+
+        for (const file of files) {
+            try {
+                await STORAGE().importFile(file);
+                successful++;
+            } catch (error) {
+                console.error("Import failed:", file.name, error);
+                failed++;
+            }
+        }
+
+        await refresh();
+
+        showMessage(
+            failed
+                ? `${successful} imported. ${failed} failed.`
+                : `${successful} file(s) imported successfully.`,
+            failed > 0
+        );
+    }
+
+    function clearThumbnailURLs() {
+        thumbnailURLs.forEach(url => URL.revokeObjectURL(url));
+        thumbnailURLs.clear();
+    }
+
+    async function refresh() {
+        if (!STORAGE() || !container) return;
+
+        const currentRefresh = ++refreshNumber;
+
+        try {
+            const allFiles = await STORAGE().listFiles({ sortBy });
+
+            const filtered = await STORAGE().listFiles({
+                category: activeCategory,
+                search: searchText,
+                sortBy
+            });
+
+            if (currentRefresh !== refreshNumber || !container) return;
+
+            updateCounts(allFiles);
+            clearThumbnailURLs();
+            renderFiles(filtered);
+
+            const result = $("[data-files-result-count]");
+
+            if (result) {
+                result.textContent = `${filtered.length} result(s)`;
+            }
+
+            await updateStorageInfo();
+
+        } catch (error) {
+            console.error("Files refresh failed:", error);
+            showMessage("Could not load your files.", true);
+        }
+    }
+
+    function updateCounts(files) {
+        const count = $("[data-files-count]");
+
+        if (count) {
+            count.textContent =
+                `${files.length} file${files.length === 1 ? "" : "s"}`;
+        }
+
+        categories.forEach(category => {
+            const total = category.id === "all"
+                ? files.length
+                : files.filter(file => {
+                    if (category.id === "videos") {
+                        return isVideoFile(file);
+                    }
+
+                    return file.category === category.id;
+                }).length;
+
+            const element = $(
+                `[data-files-category-count="${category.id}"]`
+            );
+
+            if (element) {
+                element.textContent = total;
+            }
+        });
+    }
+
+    function renderFiles(files) {
+        const list = $("[data-files-list]");
+
+        if (!list) return;
+
+        list.dataset.view = viewMode;
+
+        if (!files.length) {
+            list.innerHTML = `
+                <div class="files-empty">
+                    <span class="files-empty-icon">🔎</span>
+                    <strong>No files found.</strong>
+                    <p>Import a file or try a different search.</p>
+                </div>`;
+
+            return;
+        }
+
+        list.innerHTML = files.map(file => {
+            const id = escapeHTML(file.id);
+            const name = escapeHTML(file.name);
+            const ext = escapeHTML(extension(file.name));
+
+            return `
+                <article class="files-item" data-file-id="${id}">
+
+                    <button class="files-item-preview"
+                        type="button"
+                        data-action="open"
+                        data-id="${id}"
+                        title="Preview ${name}">
+
+                        <span class="files-file-icon">
+                            ${fileIcon(file)}
+                        </span>
+
+                        <span class="files-extension-label">
+                            ${ext}
+                        </span>
+
+                    </button>
+
+                    <div class="files-item-info">
+                        <strong title="${name}">${name}</strong>
+
+                        <small>
+                            ${escapeHTML(file.category)} · ${formatSize(file.size)}
+                        </small>
+
+                        <small>
+                            ${escapeHTML(formatDate(file.updatedAt))}
+                        </small>
+                    </div>
+
+                    <div class="files-item-actions">
+
+                        <button type="button"
+                            data-action="open"
+                            data-id="${id}">
+                            Open
+                        </button>
+
+                        <button type="button"
+                            data-action="download"
+                            data-id="${id}">
+                            Download
+                        </button>
+
+                        <button type="button"
+                            data-action="rename"
+                            data-id="${id}">
+                            Rename
+                        </button>
+
+                        <button type="button"
+                            class="danger"
+                            data-action="delete"
+                            data-id="${id}">
+                            Delete
+                        </button>
+
+                    </div>
+                </article>`;
+        }).join("");
+
+        loadImageThumbnails(files);
+    }
+
+    async function loadImageThumbnails(files) {
+        for (const file of files) {
+            if (file.category !== "images") continue;
+
+            try {
+                const record = await STORAGE().getFile(file.id);
+
+                if (!record || !(record.blob instanceof Blob)) {
+                    continue;
+                }
+
+                const card = $(
+                    `.files-item[data-file-id="${CSS.escape(String(file.id))}"]`
+                );
+
+                const preview = card?.querySelector(".files-item-preview");
+
+                if (!preview) continue;
+
+                const url = URL.createObjectURL(record.blob);
+
+                thumbnailURLs.set(file.id, url);
+
+                const image = document.createElement("img");
+
+                image.src = url;
+                image.alt = file.name;
+
+                preview.querySelector(".files-file-icon")?.remove();
+                preview.prepend(image);
+
+            } catch (error) {
+                console.warn("Thumbnail unavailable:", file.name, error);
+            }
+        }
+    }
+
+    function trackPreviewURL(blob) {
+        const url = URL.createObjectURL(blob);
+
+        previewURLs.add(url);
+
+        return url;
+    }
+
+    function createPreviewShell(name) {
+        closePreview();
+
+        const root = $("[data-files-modal-root]");
+        const overlay = document.createElement("div");
+
+        overlay.className = "files-preview-overlay";
+
+        overlay.innerHTML = `
+            <div class="files-preview-window">
+
+                <header class="files-preview-header">
+                    <span class="files-preview-title">
+                        ${escapeHTML(name)}
+                    </span>
+
+                    <div class="files-preview-window-controls">
+
+                        <button type="button"
+                            data-preview-minimize
+                            aria-label="Minimize preview"
+                            title="Minimize">
+                            −
+                        </button>
+
+                        <button type="button"
+                            data-preview-maximize
+                            aria-label="Maximize preview"
+                            title="Maximize">
+                            □
+                        </button>
+
+                        <button type="button"
+                            data-preview-close
+                            aria-label="Close preview"
+                            title="Close">
+                            ×
+                        </button>
+
+                    </div>
+                </header>
+
+                <div class="files-preview-content"
+                    data-preview-content>
+                    <p>Preparing preview...</p>
+                </div>
+
+                <button type="button"
+                    class="files-preview-restore"
+                    data-preview-restore>
+                    Restore Preview
+                </button>
+
+            </div>`;
+
+        root.appendChild(overlay);
+
+        return overlay.querySelector("[data-preview-content]");
+    }
+
+    function showDownloadMessage(content, record, id, message) {
+        content.innerHTML = `
+            <div class="files-preview-message">
+
+                <div class="files-preview-file-icon">
+                    ${fileIcon(record)}
+                </div>
+
+                <p>${escapeHTML(message)}</p>
+
+                <button type="button"
+                    data-preview-download="${escapeHTML(id)}">
+                    Download File
+                </button>
+
+            </div>`;
+    }
+
+    /* =====================================================
+       VIDEO PREVIEW
+       Supports browser-compatible video formats.
+    ===================================================== */
+
+    function previewVideo(record, content) {
+        const video = document.createElement("video");
+
+        video.controls = true;
+        video.playsInline = true;
+        video.preload = "metadata";
+
+        video.src = trackPreviewURL(record.blob);
+
+        video.setAttribute("aria-label", record.name);
+
+        Object.assign(video.style, {
+            display: "block",
+            width: "100%",
+            maxWidth: "1100px",
+            maxHeight: "75vh",
+            margin: "auto",
+            borderRadius: "12px",
+            background: "#080817",
+            objectFit: "contain"
+        });
+
+        content.replaceChildren(video);
+    }
+
+    /* =====================================================
+       OPEN FILE
+    ===================================================== */
+
+    async function openFile(id) {
+        const record = await STORAGE().getFile(id);
+
+        if (!record || !(record.blob instanceof Blob)) {
+            throw new Error("The saved file could not be read.");
+        }
+
+        const name = record.name;
+
+        const mime = String(
+            record.mimeType || record.blob.type || ""
+        ).toLowerCase();
+
+        const ext = extension(name);
+
+        const content = createPreviewShell(name);
+
+        try {
+
+            // VIDEO PREVIEW
+            if (
+                mime.startsWith("video/") ||
+                VIDEO_EXTENSIONS.includes(ext) ||
+                record.category === "videos"
+            ) {
+                previewVideo(record, content);
+                return;
+            }
+
+            // IMAGE PREVIEW
+            if (
+                mime.startsWith("image/") ||
+                ["png", "jpg", "jpeg", "webp", "gif", "svg", "bmp"].includes(ext)
+            ) {
+                const image = document.createElement("img");
+
+                image.src = trackPreviewURL(record.blob);
+                image.alt = name;
+
+                content.replaceChildren(image);
+
+                return;
+            }
+
+            // PDF PREVIEW
+            if (mime === "application/pdf" || ext === "pdf") {
+                const frame = document.createElement("iframe");
+
+                frame.src = trackPreviewURL(record.blob);
+                frame.title = name;
+
+                content.replaceChildren(frame);
+
+                return;
+            }
+
+            // WORD PREVIEW
+            if (ext === "docx") {
+                await previewWord(record, content);
+                return;
+            }
+
+            // EXCEL PREVIEW
+            if (ext === "xlsx") {
+                await previewExcel(record, content);
+                return;
+            }
+
+            if (ext === "xls") {
+                showDownloadMessage(
+                    content,
+                    record,
+                    id,
+                    "Legacy .xls preview is not supported. Download the original file to open it."
+                );
+
+                return;
+            }
+
+            // CSV PREVIEW
+            if (ext === "csv") {
+                await previewCSV(record, content);
+                return;
+            }
+
+            // POWERPOINT PREVIEW
+            if (ext === "pptx") {
+                await previewPowerPoint(record, content);
+                return;
+            }
+
+            // TEXT PREVIEW
+            if (
+                mime.startsWith("text/") ||
+                ["txt", "json", "html", "xml", "md"].includes(ext)
+            ) {
+                const pre = document.createElement("pre");
+
+                pre.textContent = await record.blob.text();
+
+                content.replaceChildren(pre);
+
+                return;
+            }
+
+            let message =
+                "This file type cannot be previewed here. Download it to open it.";
+
+            if (ext === "doc") {
+                message =
+                    "Legacy .doc files are not supported. Convert the file to .docx for preview.";
+            } else if (ext === "ppt") {
+                message =
+                    "Legacy .ppt files are not supported. Convert the file to .pptx for preview.";
+            }
+
+            showDownloadMessage(content, record, id, message);
+
+        } catch (error) {
+            console.error("Preview failed:", error);
+
+            if (content.isConnected) {
+                showDownloadMessage(
+                    content,
+                    record,
+                    id,
+                    `Preview failed: ${error.message || "The file could not be rendered."}`
+                );
+            }
+        }
+    }
+
+    /* =====================================================
+       ZOOM CONTROLS FOR WORD AND EXCEL
+    ===================================================== */
+
+    function createOfficeZoomControls(onZoom) {
+        let zoom = 100;
+
+        const bar = document.createElement("div");
+
+        bar.className = "files-office-zoom";
+
+        Object.assign(bar.style, {
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "flex-end",
+            gap: "8px",
+            padding: "9px 12px",
+            background: "#171329",
+            borderBottom: "1px solid rgba(180,140,255,0.2)",
+            color: "#e8ddff",
+            position: "sticky",
+            top: "0",
+            zIndex: "5"
+        });
+
+        const makeButton = (label, title, action) => {
+            const button = document.createElement("button");
+
+            button.type = "button";
+            button.textContent = label;
+            button.title = title;
+
+            Object.assign(button.style, {
+                minWidth: "34px",
+                height: "30px",
+                border: "1px solid rgba(180,140,255,0.35)",
+                borderRadius: "7px",
+                background: "#29213f",
+                color: "#ffffff",
+                cursor: "pointer",
+                fontSize: "16px"
+            });
+
+            button.addEventListener("click", action);
+
+            return button;
+        };
+
+        const percentage = document.createElement("span");
+
+        percentage.textContent = "100%";
+        percentage.style.minWidth = "48px";
+        percentage.style.textAlign = "center";
+        percentage.style.fontWeight = "600";
+
+        const apply = () => {
+            percentage.textContent = `${zoom}%`;
+            onZoom(zoom);
+        };
+
+        const minus = makeButton("−", "Zoom out", () => {
+            zoom = Math.max(50, zoom - 10);
+            apply();
+        });
+
+        const reset = makeButton("100%", "Reset zoom", () => {
+            zoom = 100;
+            apply();
+        });
+
+        const plus = makeButton("+", "Zoom in", () => {
+            zoom = Math.min(200, zoom + 10);
+            apply();
+        });
+
+        bar.append(minus, percentage, reset, plus);
+
+        return bar;
+    }
+
+    /* =====================================================
+       WORD PREVIEW
+       Load JSZip FIRST, then docx-preview.
+       Mammoth remains as a fallback.
+    ===================================================== */
+
+    async function previewWord(record, content) {
+        content.innerHTML = `
+            <div class="files-preview-loading">
+                Loading formatted Word document...
+            </div>`;
+
+        const arrayBuffer = await record.blob.arrayBuffer();
+
+        const host = document.createElement("div");
+
+        host.className = "files-docx-preview";
+
+        content.replaceChildren(
+            createOfficeZoomControls(zoom => {
+                host.style.zoom = `${zoom}%`;
+            }),
+            host
+        );
+
+        let primaryError = null;
+
+        try {
+            const JSZip = await loadLibrary("jszip");
+
+            if (!JSZip || typeof JSZip.loadAsync !== "function") {
+                throw new Error("JSZip failed to initialize correctly.");
+            }
+
+            const renderer = await loadLibrary("docx");
+
+            if (!renderer || typeof renderer.renderAsync !== "function") {
+                throw new Error("The DOCX renderer API was not found.");
+            }
+
+            await renderer.renderAsync(
+                arrayBuffer,
+                host,
+                host,
+                {
+                    className: "docx",
+                    inWrapper: true,
+                    ignoreWidth: false,
+                    ignoreHeight: false,
+                    ignoreFonts: false,
+                    breakPages: true,
+                    ignoreLastRenderedPageBreak: false,
+                    experimental: false,
+                    trimXmlDeclaration: true,
+                    useBase64URL: true,
+                    renderHeaders: true,
+                    renderFooters: true,
+                    renderFootnotes: true,
+                    renderEndnotes: true
+                }
+            );
+
+            if (host.childNodes.length > 0) {
+                return;
+            }
+
+            throw new Error("The Word renderer returned an empty preview.");
+
+        } catch (error) {
+            primaryError = error;
+
+            console.error("Primary Word preview failed:", error);
+        }
+
+        try {
+            const mammoth = await loadLibrary("mammoth");
+
+            const result = await mammoth.convertToHtml({ arrayBuffer });
+
+            host.replaceChildren();
+
+            const article = document.createElement("article");
+
+            article.className = "files-docx-fallback";
+
+            const template = document.createElement("template");
+
+            template.innerHTML = result.value || "";
+
+            template.content
+                .querySelectorAll("script, iframe, object, embed, form")
+                .forEach(node => node.remove());
+
+            template.content.querySelectorAll("*").forEach(node => {
+                Array.from(node.attributes).forEach(attribute => {
+                    if (
+                        /^on/i.test(attribute.name) ||
+                        (
+                            attribute.name === "href" &&
+                            /^\s*javascript:/i.test(attribute.value)
+                        )
+                    ) {
+                        node.removeAttribute(attribute.name);
+                    }
+                });
+            });
+
+            article.appendChild(template.content);
+            host.appendChild(article);
+
+            if (result.messages?.length) {
+                console.info("Word preview notes:", result.messages);
+            }
+
+            return;
+
+        } catch (fallbackError) {
+            console.error("Word fallback failed:", fallbackError);
+
+            throw new Error(
+                `Word preview failed. ${
+                    primaryError?.message || ""
+                } ${fallbackError.message || ""}`
+            );
+        }
+    }
+
+    /* =====================================================
+       EXCEL PREVIEW
+    ===================================================== */
+
+    const EXCEL_THEME = [
+        "FFFFFF", "000000", "E7E6E6", "44546A",
+        "4472C4", "ED7D31", "A5A5A5", "FFC000",
+        "5B9BD5", "70AD47", "0563C1", "954F72"
+    ];
+
+    const EXCEL_INDEXED = [
+        "000000", "FFFFFF", "FF0000", "00FF00",
+        "0000FF", "FFFF00", "FF00FF", "00FFFF",
+        "000000", "FFFFFF", "FF0000", "00FF00",
+        "0000FF", "FFFF00", "FF00FF", "00FFFF",
+        "800000", "008000", "000080", "808000",
+        "800080", "008080", "C0C0C0", "808080",
+        "9999FF", "993366", "FFFFCC", "CCFFFF",
+        "660066", "FF8080", "0066CC", "CCCCFF",
+        "000080", "FF00FF", "FFFF00", "00FFFF",
+        "800080", "800000", "008080", "0000FF",
+        "00CCFF", "CCFFFF", "CCFFCC", "FFFF99",
+        "99CCFF", "FF99CC", "CC99FF", "FFCC99",
+        "3366FF", "33CCCC", "99CC00", "FFCC00",
+        "FF9900", "FF6600", "666699", "969696",
+        "003366", "339966", "003300", "333300",
+        "993300", "993366", "333399", "333333"
+    ];
+
+    function tintHex(hex, tint) {
+        if (!hex || !Number.isFinite(Number(tint)) || Number(tint) === 0) {
+            return hex;
+        }
+
+        const amount = Math.max(-1, Math.min(1, Number(tint)));
+
+        const channels = hex.match(/[0-9a-f]{2}/gi);
+
+        if (!channels || channels.length !== 3) return hex;
+
+        return channels.map(part => {
+            const value = parseInt(part, 16);
+
+            const result = amount < 0
+                ? value * (1 + amount)
+                : value + (255 - value) * amount;
+
+            return Math.round(result)
+                .toString(16)
+                .padStart(2, "0");
+
+        }).join("").toUpperCase();
+    }
+
+    function safeExcelColor(color) {
+        if (!color) return "";
+
+        let hex = "";
+
+        if (color.argb || color.rgb) {
+            hex = String(color.argb || color.rgb).replace(/^#/, "");
+
+            if (/^[0-9a-f]{8}$/i.test(hex)) {
+                hex = hex.slice(2);
+            }
+
+        } else if (color.theme !== undefined) {
+            hex = EXCEL_THEME[Number(color.theme)] || "";
+
+        } else if (color.indexed !== undefined) {
+            hex = EXCEL_INDEXED[Number(color.indexed)] || "";
+
+        } else if (color.auto) {
+            hex = "000000";
+        }
+
+        if (!/^[0-9a-f]{6}$/i.test(hex)) return "";
+
+        return `#${tintHex(hex, color.tint)}`;
+    }
+
+    function excelCellStyle(cell) {
+        const css = [];
+
+        const font = cell.font || {};
+        const fill = cell.fill || {};
+        const alignment = cell.alignment || {};
+        const border = cell.border || {};
+
+        if (font.bold) css.push("font-weight:bold");
+        if (font.italic) css.push("font-style:italic");
+
+        const decorations = [];
+
+        if (font.underline) decorations.push("underline");
+        if (font.strike) decorations.push("line-through");
+
+        if (decorations.length) {
+            css.push(`text-decoration:${decorations.join(" ")}`);
+        }
+
+        if (font.size) {
+            css.push(
+                `font-size:${Math.max(6, Math.min(72, Number(font.size) || 11))}pt`
+            );
+        }
+
+        if (font.name) {
+            const fontName = String(font.name).replace(/["\\;]/g, "");
+
+            css.push(`font-family:"${fontName}",Arial,sans-serif`);
+        }
+
+        const fontColor = safeExcelColor(font.color);
+
+        if (fontColor) {
+            css.push(`color:${fontColor}`);
+        }
+
+        if (fill.type === "pattern" && fill.pattern !== "none") {
+            const foreground = safeExcelColor(fill.fgColor);
+            const background = safeExcelColor(fill.bgColor);
+
+            if (foreground && fill.pattern === "solid") {
+                css.push(`background-color:${foreground}`);
+
+            } else if (foreground) {
+                css.push(`background-color:${background || foreground}`);
+            }
+
+        } else if (
+            fill.type === "gradient" &&
+            Array.isArray(fill.stops) &&
+            fill.stops.length
+        ) {
+            const stops = fill.stops.map(stop => {
+                const color = safeExcelColor(stop.color);
+
+                return color
+                    ? `${color} ${Math.round((stop.position || 0) * 100)}%`
+                    : "";
+
+            }).filter(Boolean);
+
+            if (stops.length) {
+                css.push(`background:linear-gradient(90deg,${stops.join(",")})`);
+            }
+        }
+
+        const horizontal = {
+            left: "left",
+            center: "center",
+            right: "right",
+            justify: "justify",
+            distributed: "justify",
+            fill: "left"
+        };
+
+        if (horizontal[alignment.horizontal]) {
+            css.push(`text-align:${horizontal[alignment.horizontal]}`);
+        }
+
+        const vertical = {
+            top: "top",
+            middle: "middle",
+            bottom: "bottom"
+        };
+
+        if (vertical[alignment.vertical]) {
+            css.push(`vertical-align:${vertical[alignment.vertical]}`);
+        }
+
+        css.push(
+            alignment.wrapText
+                ? "white-space:pre-wrap"
+                : "white-space:nowrap"
+        );
+
+        if (alignment.indent) {
+            css.push(
+                `padding-left:${Math.min(12, alignment.indent) * 10}px`
+            );
+        }
+
+        const borderStyles = {
+            thin: "1px solid",
+            hair: "1px solid",
+            dotted: "1px dotted",
+            dashed: "1px dashed",
+            dashDot: "1px dashed",
+            dashDotDot: "1px dashed",
+            medium: "2px solid",
+            mediumDashed: "2px dashed",
+            mediumDashDot: "2px dashed",
+            mediumDashDotDot: "2px dashed",
+            thick: "3px solid",
+            double: "3px double",
+            slantDashDot: "1px dashed"
+        };
+
+        for (const side of ["top", "bottom", "left", "right"]) {
+            const item = border[side];
+
+            if (!item?.style) continue;
+
+            const style = borderStyles[item.style] || "1px solid";
+            const color = safeExcelColor(item.color) || "#999999";
+
+            css.push(`border-${side}:${style} ${color}`);
+        }
+
+        return css.join(";");
+    }
+
+    function getExcelCellText(cell) {
+        if (!cell || cell.value === null || cell.value === undefined) {
+            return "";
+        }
+
+        if (cell.text !== undefined && cell.text !== null) {
+            return String(cell.text);
+        }
+
+        const value = cell.value;
+
+        if (value instanceof Date) {
+            return value.toLocaleString();
+        }
+
+        if (typeof value === "object") {
+            if (Array.isArray(value.richText)) {
+                return value.richText.map(item => item.text || "").join("");
+            }
+
+            if (value.text !== undefined) return String(value.text);
+            if (value.result !== undefined) return String(value.result);
+            if (value.hyperlink) return String(value.text || value.hyperlink);
+            if (value.error) return String(value.error);
+
+            return "";
+        }
+
+        return String(value);
+    }
+
+    function decodeExcelRange(range) {
+        if (typeof range !== "string") return null;
+
+        const match = range.match(/^([A-Z]+)(\d+):([A-Z]+)(\d+)$/i);
+
+        if (!match) return null;
+
+        const columnNumber = letters => {
+            let number = 0;
+
+            for (const char of letters.toUpperCase()) {
+                number = number * 26 + char.charCodeAt(0) - 64;
+            }
+
+            return number;
+        };
+
+        return {
+            startColumn: columnNumber(match[1]),
+            startRow: Number(match[2]),
+            endColumn: columnNumber(match[3]),
+            endRow: Number(match[4])
+        };
+    }
+
+    async function previewExcel(record, content) {
+        content.innerHTML = `
+            <div class="files-preview-loading">
+                Loading formatted spreadsheet...
+            </div>`;
+
+        const ExcelJS = await loadLibrary("exceljs");
+
+        const workbook = new ExcelJS.Workbook();
+
+        await workbook.xlsx.load(await record.blob.arrayBuffer());
+
+        const viewer = document.createElement("div");
+
+        viewer.className = "files-office-viewer";
+        viewer.dataset.officeViewer = "true";
+        viewer._workbook = workbook;
+
+        const toolbar = document.createElement("div");
+
+        toolbar.className = "files-office-toolbar";
+
+        const heading = document.createElement("strong");
+
+        heading.textContent = "Workbook Sheets";
+
+        const count = document.createElement("span");
+
+        count.textContent = `${workbook.worksheets.length} sheet(s)`;
+
+        toolbar.append(heading, count);
+
+        const tabs = document.createElement("div");
+
+        tabs.className = "files-sheet-tabs";
+
+        workbook.worksheets.forEach((sheet, index) => {
+            const button = document.createElement("button");
+
+            button.type = "button";
+            button.className = "files-sheet-tab";
+            button.dataset.sheetIndex = index;
+            button.textContent = sheet.name;
+
+            tabs.appendChild(button);
+        });
+
+        const wrap = document.createElement("div");
+
+        wrap.className = "files-sheet-table-wrap";
+        wrap.dataset.sheetTable = "true";
+
+        toolbar.appendChild(
+            createOfficeZoomControls(zoom => {
+                viewer._excelZoom = zoom;
+
+                const table = wrap.querySelector(".files-sheet-table");
+
+                if (table) {
+                    table.style.zoom = `${zoom}%`;
+                }
+            })
+        );
+
+        viewer.append(toolbar, tabs, wrap);
+
+        content.replaceChildren(viewer);
+
+        renderExcelSheet(viewer, 0);
+    }
+
+    function renderExcelSheet(viewer, index) {
+        const workbook = viewer._workbook;
+
+        if (!workbook?.worksheets?.length) return;
+
+        const sheets = workbook.worksheets;
+
+        index = Math.max(0, Math.min(sheets.length - 1, index));
+
+        const sheet = sheets[index];
+
+        if (!sheet) return;
+
+        viewer.querySelectorAll(".files-sheet-tab").forEach(button => {
+            button.classList.toggle(
+                "active",
+                Number(button.dataset.sheetIndex) === index
+            );
+        });
+
+        const table = document.createElement("table");
+
+        table.className = "files-sheet-table";
+
+        const colgroup = document.createElement("colgroup");
+
+        const maxColumn = Math.max(sheet.columnCount || 0, 1);
+
+        for (
+            let columnNumber = 1;
+            columnNumber <= maxColumn;
+            columnNumber++
+        ) {
+            const column = sheet.getColumn(columnNumber);
+
+            const col = document.createElement("col");
+
+            col.style.width = column.width
+                ? `${Math.max(35, column.width * 7)}px`
+                : "90px";
+
+            colgroup.appendChild(col);
+        }
+
+        table.appendChild(colgroup);
+
+        const merges = new Map();
+        const covered = new Set();
+
+        (sheet.model.merges || []).forEach(range => {
+            const decoded = decodeExcelRange(range);
+
+            if (!decoded) return;
+
+            merges.set(
+                `${decoded.startRow},${decoded.startColumn}`,
+                {
+                    rowspan: decoded.endRow - decoded.startRow + 1,
+                    colspan: decoded.endColumn - decoded.startColumn + 1
+                }
+            );
+
+            for (
+                let row = decoded.startRow;
+                row <= decoded.endRow;
+                row++
+            ) {
+                for (
+                    let column = decoded.startColumn;
+                    column <= decoded.endColumn;
+                    column++
+                ) {
+                    if (
+                        row !== decoded.startRow ||
+                        column !== decoded.startColumn
+                    ) {
+                        covered.add(`${row},${column}`);
+                    }
+                }
+            }
+        });
+
+        const maxRow = Math.max(sheet.rowCount || 0, 1);
+
+        for (let rowNumber = 1; rowNumber <= maxRow; rowNumber++) {
+            const row = sheet.getRow(rowNumber);
+
+            const tr = document.createElement("tr");
+
+            if (row.height) {
+                tr.style.height = `${row.height}pt`;
+            }
+
+            if (row.hidden) {
+                tr.style.display = "none";
+            }
+
+            for (
+                let columnNumber = 1;
+                columnNumber <= maxColumn;
+                columnNumber++
+            ) {
+                const key = `${rowNumber},${columnNumber}`;
+
+                if (covered.has(key)) continue;
+
+                const cell = row.getCell(columnNumber);
+
+                const td = document.createElement("td");
+
+                td.textContent = getExcelCellText(cell);
+                td.style.cssText = excelCellStyle(cell);
+
+                if (cell.numFmt && cell.numFmt !== "General") {
+                    td.title = `Format: ${cell.numFmt}`;
+                }
+
+                const merge = merges.get(key);
+
+                if (merge) {
+                    td.rowSpan = merge.rowspan;
+                    td.colSpan = merge.colspan;
+                }
+
+                tr.appendChild(td);
+            }
+
+            table.appendChild(tr);
+        }
+
+        const wrap = viewer.querySelector("[data-sheet-table]");
+
+        if (wrap) {
+            table.style.zoom = `${viewer._excelZoom || 100}%`;
+            wrap.replaceChildren(table);
+        }
+
+        viewer._activeSheet = index;
+    }
+
+    /* =====================================================
+       CSV PREVIEW
+    ===================================================== */
+
+    function parseCSV(text) {
+        const rows = [];
+
+        let row = [];
+        let value = "";
+        let quoted = false;
+
+        for (let i = 0; i < text.length; i++) {
+            const char = text[i];
+            const next = text[i + 1];
+
+            if (char === '"' && quoted && next === '"') {
+                value += '"';
+                i++;
+
+            } else if (char === '"') {
+                quoted = !quoted;
+
+            } else if ((char === "," || char === ";") && !quoted) {
+                row.push(value);
+                value = "";
+
+            } else if (
+                (char === "\n" || char === "\r") &&
+                !quoted
+            ) {
+                if (char === "\r" && next === "\n") i++;
+
+                row.push(value);
+                rows.push(row);
+
+                row = [];
+                value = "";
+
+            } else {
+                value += char;
+            }
+        }
+
+        row.push(value);
+
+        if (row.length > 1 || row[0] !== "" || rows.length === 0) {
+            rows.push(row);
+        }
+
+        return rows;
+    }
+
+    async function previewCSV(record, content) {
+        content.innerHTML = `
+            <div class="files-preview-loading">
+                Reading CSV file...
+            </div>`;
+
+        const rows = parseCSV(await record.blob.text());
+
+        const viewer = document.createElement("div");
+
+        viewer.className = "files-office-viewer";
+
+        const toolbar = document.createElement("div");
+
+        toolbar.className = "files-office-toolbar";
+
+        const heading = document.createElement("strong");
+
+        heading.textContent = "CSV Spreadsheet";
+
+        const count = document.createElement("span");
+
+        count.textContent = `${rows.length} row(s)`;
+
+        toolbar.append(heading, count);
+
+        const wrap = document.createElement("div");
+
+        wrap.className = "files-sheet-table-wrap";
+
+        const table = document.createElement("table");
+
+        table.className = "files-sheet-table";
+
+        rows.forEach((row, rowIndex) => {
+            const tr = document.createElement("tr");
+
+            row.forEach(value => {
+                const cell = document.createElement(
+                    rowIndex === 0 ? "th" : "td"
+                );
+
+                cell.textContent = value;
+
+                tr.appendChild(cell);
+            });
+
+            table.appendChild(tr);
+        });
+
+        wrap.appendChild(table);
+
+        viewer.append(toolbar, wrap);
+
+        content.replaceChildren(viewer);
+    }
+
+    /* =====================================================
+       POWERPOINT PREVIEW
+       Reads slide XML and relationships using local XML names
+    ===================================================== */
+
+    function localElements(parent, localName) {
+        return Array.from(parent.getElementsByTagName("*"))
+            .filter(node => node.localName === localName);
+    }
+
+    function firstLocal(parent, localName) {
+        return localElements(parent, localName)[0] || null;
+    }
+
+    function parseRelationships(xml) {
+        const map = {};
+
+        localElements(xml, "Relationship").forEach(item => {
+            map[item.getAttribute("Id")] =
+                item.getAttribute("Target");
+        });
+
+        return map;
+    }
+
+    function resolveZipPath(base, target) {
+        if (!target) return "";
+
+        if (target.startsWith("/")) {
+            return target.slice(1);
+        }
+
+        const parts = base.split("/");
+
+        parts.pop();
+
+        target.split("/").forEach(part => {
+            if (part === "..") {
+                parts.pop();
+            } else if (part && part !== ".") {
+                parts.push(part);
+            }
+        });
+
+        return parts.join("/");
+    }
+
+    function pptColor(node, fallback = "") {
+        if (!node) return fallback;
+
+        const srgb = firstLocal(node, "srgbClr");
+
+        if (srgb) {
+            const value = srgb.getAttribute("val");
+
+            if (/^[0-9a-f]{6}$/i.test(value || "")) {
+                return `#${value}`;
+            }
+        }
+
+        const scheme = firstLocal(node, "schemeClr");
+
+        if (scheme) {
+            const colors = {
+                tx1: "#000000",
+                dk1: "#000000",
+                lt1: "#FFFFFF",
+                tx2: "#44546A",
+                dk2: "#44546A",
+                lt2: "#E7E6E6",
+                accent1: "#4472C4",
+                accent2: "#ED7D31",
+                accent3: "#A5A5A5",
+                accent4: "#FFC000",
+                accent5: "#5B9BD5",
+                accent6: "#70AD47",
+                hlink: "#0563C1",
+                folHlink: "#954F72",
+                bg1: "#FFFFFF",
+                bg2: "#E7E6E6"
+            };
+
+            return colors[scheme.getAttribute("val")] || fallback;
+        }
+
+        return fallback;
+    }
+
+    function shapePosition(shape, slideWidth, slideHeight) {
+        const xfrm = firstLocal(shape, "xfrm");
+
+        const off = xfrm && firstLocal(xfrm, "off");
+        const ext = xfrm && firstLocal(xfrm, "ext");
+
+        if (!off || !ext) {
+            return {
+                left: 0,
+                top: 0,
+                width: 100,
+                height: 20,
+                rotation: 0
+            };
+        }
+
+        const x = Number(off.getAttribute("x")) || 0;
+        const y = Number(off.getAttribute("y")) || 0;
+        const cx = Number(ext.getAttribute("cx")) || 0;
+        const cy = Number(ext.getAttribute("cy")) || 0;
+
+        return {
+            left: x / slideWidth * 100,
+            top: y / slideHeight * 100,
+            width: cx / slideWidth * 100,
+            height: cy / slideHeight * 100,
+            rotation: Number(xfrm.getAttribute("rot") || 0) / 60000
+        };
+    }
+
+    function shapeText(shape) {
+        return localElements(shape, "p").map(paragraph => {
+            return localElements(paragraph, "t")
+                .map(item => item.textContent || "")
+                .join("");
+
+        }).join("\n");
+    }
+
+    function shapeTextStyle(shape) {
+        const run =
+            firstLocal(shape, "rPr") ||
+            firstLocal(shape, "defRPr") ||
+            firstLocal(shape, "endParaRPr");
+
+        let color = "#222222";
+        let fontSize = 18;
+        let bold = false;
+        let italic = false;
+
+        if (run) {
+            const size = Number(run.getAttribute("sz"));
+
+            if (size) {
+                fontSize = Math.max(7, size / 100);
+            }
+
+            bold = run.getAttribute("b") === "1";
+            italic = run.getAttribute("i") === "1";
+
+            color = pptColor(run, color);
+        }
+
+        const body = firstLocal(shape, "bodyPr");
+
+        return {
+            color,
+            fontSize,
+            bold,
+            italic,
+            vertical: body?.getAttribute("vert") || ""
+        };
+    }
+
+    function shapeFill(shape) {
+        const properties = firstLocal(shape, "spPr") || shape;
+
+        const solid = firstLocal(properties, "solidFill");
+
+        if (solid) return pptColor(solid, "");
+
+        if (firstLocal(properties, "noFill")) {
+            return "transparent";
+        }
+
+        return "";
+    }
+
+    function shapeLine(shape) {
+        const line = firstLocal(shape, "ln");
+
+        if (!line) return "";
+
+        const color = pptColor(
+            firstLocal(line, "solidFill"),
+            "#888888"
+        );
+
+        const width = Number(line.getAttribute("w") || 9525) / 9525;
+
+        return `${Math.max(0.5, Math.min(width, 8))}px solid ${color}`;
+    }
+
+    async function buildSlide(zip, slidePath, slideWidth, slideHeight) {
+        const slideFile = zip.file(slidePath);
+
+        if (!slideFile) {
+            throw new Error("A PowerPoint slide could not be read.");
+        }
+
+        const xml = new DOMParser().parseFromString(
+            await slideFile.async("text"),
+            "application/xml"
+        );
+
+        if (xml.querySelector("parsererror")) {
+            throw new Error("A slide contains invalid XML.");
+        }
+
+        const relPath = slidePath.replace(
+            /slides\/([^/]+)$/,
+            "slides/_rels/$1.rels"
+        );
+
+        const relFile = zip.file(relPath);
+
+        const relationships = relFile
+            ? parseRelationships(
+                new DOMParser().parseFromString(
+                    await relFile.async("text"),
+                    "application/xml"
+                )
+            )
+            : {};
+
+        const slide = document.createElement("div");
+
+        slide.className = "files-pptx-slide";
+        slide.style.aspectRatio = `${slideWidth} / ${slideHeight}`;
+
+        const tree = firstLocal(xml, "spTree");
+
+        if (!tree) return slide;
+
+        const background = firstLocal(xml, "bg");
+
+        if (background) {
+            const backgroundColor = pptColor(background, "");
+
+            if (backgroundColor) {
+                slide.style.background = backgroundColor;
+            }
+        }
+
+        for (const shape of Array.from(tree.children)) {
+            if (
+                !["sp", "pic", "graphicFrame", "cxnSp"].includes(
+                    shape.localName
+                )
+            ) {
+                continue;
+            }
+
+            const position = shapePosition(
+                shape,
+                slideWidth,
+                slideHeight
+            );
+
+            const element = document.createElement("div");
+
+            element.className = "files-pptx-element";
+
+            Object.assign(element.style, {
+                left: `${position.left}%`,
+                top: `${position.top}%`,
+                width: `${position.width}%`,
+                height: `${position.height}%`
+            });
+
+            if (position.rotation) {
+                element.style.transform =
+                    `rotate(${position.rotation}deg)`;
+            }
+
+            if (shape.localName === "pic") {
+                const blip = firstLocal(shape, "blip");
+
+                const embed =
+                    blip?.getAttribute("r:embed") ||
+                    Array.from(blip?.attributes || [])
+                        .find(attribute => attribute.localName === "embed")
+                        ?.value;
+
+                const target = relationships[embed];
+
+                if (target) {
+                    const imageFile = zip.file(
+                        resolveZipPath(slidePath, target)
+                    );
+
+                    if (imageFile) {
+                        const image = document.createElement("img");
+
+                        image.src = trackPreviewURL(
+                            await imageFile.async("blob")
+                        );
+
+                        image.alt = "PowerPoint slide image";
+
+                        element.appendChild(image);
+                    }
+                }
+
+            } else {
+                const text = shapeText(shape);
+
+                if (text) {
+                    const style = shapeTextStyle(shape);
+
+                    element.textContent = text;
+
+                    Object.assign(element.style, {
+                        color: style.color,
+                        fontSize: `${style.fontSize}px`,
+                        fontWeight: style.bold ? "bold" : "normal",
+                        fontStyle: style.italic ? "italic" : "normal",
+                        whiteSpace: "pre-wrap"
+                    });
+
+                    if (
+                        style.vertical &&
+                        style.vertical !== "horz"
+                    ) {
+                        element.style.writingMode = "vertical-rl";
+                    }
+
+                    const paragraph = firstLocal(shape, "pPr");
+
+                    const align = paragraph?.getAttribute("algn");
+
+                    if (align === "ctr") {
+                        element.style.textAlign = "center";
+                    } else if (align === "r") {
+                        element.style.textAlign = "right";
+                    } else if (align === "just") {
+                        element.style.textAlign = "justify";
+                    }
+                }
+
+                const fill = shapeFill(shape);
+
+                if (fill) {
+                    element.style.backgroundColor = fill;
+                }
+
+                const line = shapeLine(shape);
+
+                if (line) {
+                    element.style.border = line;
+                }
+            }
+
+            slide.appendChild(element);
+        }
+
+        return slide;
+    }
+
+    async function previewPowerPoint(record, content) {
+        content.innerHTML = `
+            <div class="files-preview-loading">
+                Reading PowerPoint presentation...
+            </div>`;
+
+        const JSZip = await loadLibrary("jszip");
+
+        const zip = await JSZip.loadAsync(record.blob);
+
+        const presentationFile = zip.file("ppt/presentation.xml");
+
+        if (!presentationFile) {
+            throw new Error(
+                "This PowerPoint presentation could not be read."
+            );
+        }
+
+        const xml = new DOMParser().parseFromString(
+            await presentationFile.async("text"),
+            "application/xml"
+        );
+
+        const size = firstLocal(xml, "sldSz");
+
+        const slideWidth =
+            Number(size?.getAttribute("cx")) || 12192000;
+
+        const slideHeight =
+            Number(size?.getAttribute("cy")) || 6858000;
+
+        const relFile = zip.file(
+            "ppt/_rels/presentation.xml.rels"
+        );
+
+        const relationships = relFile
+            ? parseRelationships(
+                new DOMParser().parseFromString(
+                    await relFile.async("text"),
+                    "application/xml"
+                )
+            )
+            : {};
+
+        const slideIds = localElements(xml, "sldId");
+
+        const slides = [];
+
+        for (const item of slideIds) {
+            const relId =
+                item.getAttribute("r:id") ||
+                Array.from(item.attributes)
+                    .find(attribute =>
+                        attribute.localName === "id" &&
+                        attribute.name !== "id"
+                    )?.value;
+
+            const target = relationships[relId];
+
+            if (!target) continue;
+
+            slides.push(
+                await buildSlide(
+                    zip,
+                    resolveZipPath(
+                        "ppt/presentation.xml",
+                        target
+                    ),
+                    slideWidth,
+                    slideHeight
+                )
+            );
+        }
+
+        if (!slides.length) {
+            throw new Error("No readable slides were found.");
+        }
+
+        const viewer = document.createElement("div");
+
+        viewer.className = "files-pptx-viewer";
+        viewer.dataset.pptxViewer = "true";
+        viewer._slides = slides;
+        viewer._slideIndex = 0;
+
+        const stage = document.createElement("div");
+
+        stage.className = "files-pptx-stage";
+        stage.dataset.pptxStage = "true";
+
+        const controls = document.createElement("div");
+
+        controls.className = "files-pptx-controls";
+
+        controls.innerHTML = `
+            <button type="button"
+                data-slide-action="previous">
+                ← Previous
+            </button>
+
+            <span data-slide-counter></span>
+
+            <button type="button"
+                data-slide-action="next">
+                Next →
+            </button>`;
+
+        viewer.append(stage, controls);
+
+        content.replaceChildren(viewer);
+
+        renderPowerPointSlide(viewer, 0);
+    }
+
+    function renderPowerPointSlide(viewer, index) {
+        const slides = viewer._slides || [];
+
+        if (!slides.length) return;
+
+        index = Math.max(0, Math.min(slides.length - 1, index));
+
+        viewer._slideIndex = index;
+
+        viewer.querySelector("[data-pptx-stage]")
+            ?.replaceChildren(slides[index]);
+
+        viewer.querySelector("[data-slide-counter]").textContent =
+            `Slide ${index + 1} of ${slides.length}`;
+
+        viewer.querySelector(
+            '[data-slide-action="previous"]'
+        ).disabled = index === 0;
+
+        viewer.querySelector(
+            '[data-slide-action="next"]'
+        ).disabled = index === slides.length - 1;
+    }
+
+    /* =====================================================
+       FILE ACTIONS
+    ===================================================== */
+
+    function closePreview() {
+        previewURLs.forEach(url => URL.revokeObjectURL(url));
+
+        previewURLs.clear();
+
+        const root = $("[data-files-modal-root]");
+
+        if (root) {
+            root.innerHTML = "";
+        }
+    }
+
+    async function handleFileAction(event) {
+        const button = event.target.closest("[data-action]");
+
+        if (!button) return;
+
+        const id = button.dataset.id;
+        const action = button.dataset.action;
+
+        try {
+            if (action === "open") {
+                await openFile(id);
+                return;
+            }
+
+            if (action === "download") {
+                await STORAGE().downloadFile(id);
+
+                showMessage("Download started.");
+
+                return;
+            }
+
+            if (action === "rename") {
+                const file = await STORAGE().getFile(id);
+
+                if (!file) {
+                    throw new Error("File not found.");
+                }
+
+                const newName = prompt(
+                    "Enter the new file name:",
+                    file.name
+                );
+
+                if (newName === null) return;
+
+                if (!newName.trim()) {
+                    showMessage("File name cannot be empty.", true);
+                    return;
+                }
+
+                await STORAGE().renameFile(id, newName.trim());
+
+                await refresh();
+
+                showMessage("File renamed.");
+
+                return;
+            }
+
+            if (action === "delete") {
+                const file = await STORAGE().getFile(id);
+
+                if (!file) {
+                    throw new Error("File not found.");
+                }
+
+                if (!confirm(
+                    `Delete "${file.name}" from AETHRA Files?\n\n` +
+                    "This does not delete the original PC file."
+                )) {
+                    return;
+                }
+
+                await STORAGE().deleteFile(id);
+
+                await refresh();
+
+                showMessage("File deleted from AETHRA.");
+            }
+
+        } catch (error) {
+            showError(error);
+        }
+    }
+
+    async function updateStorageInfo() {
+        const info = await STORAGE().getStorageInfo();
+
+        const text = $("[data-files-storage-text]");
+        const bar = $("[data-files-storage-bar]");
+
+        if (!text || !bar) return;
+
+        if (!info || !info.available || !info.quota) {
+            text.textContent = "Storage estimate unavailable.";
+            bar.style.width = "0%";
+
+            return;
+        }
+
+        text.textContent =
+            `${formatSize(info.usage)} used of ${formatSize(info.quota)}`;
+
+        bar.style.width =
+            `${Math.min(100, (info.usage / info.quota) * 100)}%`;
+    }
+
+    function showMessage(message, isError = false) {
+        if (!container) return;
+
+        const notice = $("[data-files-notice]");
+
+        if (!notice) return;
+
+        notice.hidden = false;
+        notice.textContent = message;
+        notice.classList.toggle("error", isError);
+
+        clearTimeout(notice._hideTimer);
+
+        notice._hideTimer = setTimeout(() => {
+            notice.hidden = true;
+        }, 4500);
+    }
+
+    function showError(error) {
+        console.error("AETHRA Files:", error);
+
+        showMessage(
+            error?.message || "An operation failed.",
+            true
+        );
+    }
+
+    /* =====================================================
+       INITIALIZATION
+    ===================================================== */
+
+    async function initialize() {
+        if (initialized || initializing) return;
+
+        if (!STORAGE()) {
+            console.error(
+                "AETHRA Files: Load file-storage.js before files-studio.js."
+            );
+
+            return;
+        }
+
+        if (!createInterface()) return;
+
+        initializing = true;
+
+        try {
+            await STORAGE().open();
+
+            buildInterface();
+
+            await STORAGE().requestPersistentStorage();
+
+            initialized = true;
+
+            await refresh();
+
+            console.log("AETHRA Files Studio 8.2 initialized.");
+
+            mountObserver?.disconnect();
+
+            mountObserver = null;
+
+        } catch (error) {
+            console.error(
+                "AETHRA Files initialization failed:",
+                error
+            );
+
+            showMessage(
+                "File storage could not be initialized.",
+                true
+            );
+
+        } finally {
+            initializing = false;
+        }
+    }
+
+    function watchForMount() {
+        if (initialized) return;
+
+        if (document.getElementById("filesStudioMount")) {
+            initialize();
+            return;
+        }
+
+        if (mountObserver) return;
+
+        mountObserver = new MutationObserver(() => {
+            if (document.getElementById("filesStudioMount")) {
+                initialize();
+            }
+        });
+
+        mountObserver.observe(document.documentElement, {
+            childList: true,
+            subtree: true
+        });
+    }
+
+    window.AethraFilesStudio = Object.freeze({
+        initialize,
+        refresh,
+        importFiles,
+        setViewMode,
+        closePreview,
+
+        get initialized() {
+            return initialized;
+        }
+    });
+
+    if (document.readyState === "loading") {
+        document.addEventListener(
+            "DOMContentLoaded",
+            watchForMount,
+            { once: true }
+        );
+
+    } else {
+        watchForMount();
+    }
+
+})();
+
+

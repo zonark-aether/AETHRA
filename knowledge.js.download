@@ -1,0 +1,1313 @@
+
+/* ==========================================
+   AETHRA LOCAL KNOWLEDGE LIBRARY
+   Version 2.1
+   Improved matching + relevance ranking
+========================================== */
+
+window.AethraKnowledge = (() => {
+    "use strict";
+
+    const VERSION = "2.2";
+
+    // ======================================
+    // BUILT-IN KNOWLEDGE DATABASE
+    // ======================================
+
+    const knowledge = [
+        // SCIENCE
+        {
+            id: "science_001",
+            category: "Science",
+            title: "What is science?",
+            content: "Science is the systematic study of the natural world through observation, experiments, evidence, and logical reasoning.",
+            keywords: ["science", "scientific method", "scientific study", "natural world"]
+        },
+        {
+            id: "science_002",
+            category: "Science",
+            title: "What is gravity?",
+            content: "Gravity is a fundamental interaction that attracts objects with mass toward one another. On Earth, it gives objects weight and keeps us on the ground.",
+            keywords: ["gravity", "gravitational force", "falling objects", "weight", "earth"],
+            synonyms: ["things fall", "fall toward ground", "falling down", "pulled toward earth", "objects drop", "why things fall"]
+        },
+        {
+            id: "science_003",
+            category: "Science",
+            title: "What is energy?",
+            content: "Energy is the capacity to cause change or do work. Common forms include kinetic, potential, thermal, chemical, electrical, and light energy.",
+            keywords: ["energy", "work", "kinetic", "potential", "thermal"],
+            synonyms: ["ability to do work", "power to cause change"]
+        },
+        {
+            id: "science_004",
+            category: "Science",
+            title: "What is matter?",
+            content: "Matter is anything that has mass and occupies space. Common states include solid, liquid, gas, and plasma.",
+            keywords: ["matter", "mass", "space", "solid", "liquid", "gas", "plasma"]
+        },
+        {
+            id: "science_005",
+            category: "Science",
+            title: "What is an atom?",
+            content: "An atom is the basic unit of an element. It contains a nucleus made of protons and usually neutrons, surrounded by electrons.",
+            keywords: ["atom", "atomic structure", "electron", "proton", "neutron", "element"]
+        },
+        {
+            id: "science_006",
+            category: "Science",
+            title: "What is light?",
+            content: "Light is electromagnetic radiation visible to the human eye. In a vacuum, it travels at approximately 299,792,458 metres per second.",
+            keywords: ["light", "electromagnetic radiation", "speed of light", "photons"]
+        },
+        {
+            id: "science_007",
+            category: "Science",
+            title: "What is electricity?",
+            content: "Electricity involves the presence and movement of electric charge. Electric current is the flow of charge through a conductor or other material.",
+            keywords: ["electricity", "electric current", "charge", "voltage", "conductor"]
+        },
+
+        // PHYSICS
+        {
+            id: "physics_001",
+            category: "Physics",
+            title: "What is Newton's first law?",
+            content: "Newton's first law states that an object remains at rest or continues moving at constant velocity in a straight line unless acted upon by a net external force. This is also called the law of inertia.",
+            keywords: ["newton first law", "inertia", "motion", "force", "physics"]
+        },
+        {
+            id: "physics_002",
+            category: "Physics",
+            title: "What is Newton's second law?",
+            content: "Newton's second law states that the net force on an object equals its mass multiplied by its acceleration: F = ma.",
+            keywords: ["newton second law", "force", "mass", "acceleration", "f ma"]
+        },
+        {
+            id: "physics_003",
+            category: "Physics",
+            title: "What is velocity?",
+            content: "Velocity describes how quickly an object's position changes and in which direction. It is displacement divided by time.",
+            keywords: ["velocity", "speed", "direction", "displacement"]
+        },
+        {
+            id: "physics_004",
+            category: "Physics",
+            title: "What is acceleration?",
+            content: "Acceleration is the rate at which velocity changes with time. It can involve a change in speed, direction, or both.",
+            keywords: ["acceleration", "change in velocity", "motion", "physics"]
+        },
+
+        // CHEMISTRY
+        {
+            id: "chemistry_001",
+            category: "Chemistry",
+            title: "What is chemistry?",
+            content: "Chemistry is the branch of science that studies matter, its composition, structure, properties, and the changes it undergoes.",
+            keywords: ["chemistry", "matter", "chemical reactions", "elements"]
+        },
+        {
+            id: "chemistry_002",
+            category: "Chemistry",
+            title: "What is water made of?",
+            content: "A water molecule contains two hydrogen atoms bonded to one oxygen atom. Its chemical formula is H2O.",
+            keywords: ["water", "h2o", "hydrogen", "oxygen", "molecule"]
+        },
+        {
+            id: "chemistry_003",
+            category: "Chemistry",
+            title: "What is the pH scale?",
+            content: "The pH scale measures how acidic or alkaline an aqueous solution is. At approximately 25 degrees Celsius, pH 7 is neutral, values below 7 are acidic, and values above 7 are alkaline.",
+            keywords: ["ph", "acidity", "alkaline", "acid", "base", "neutral"]
+        },
+
+        // BIOLOGY
+        {
+            id: "biology_001",
+            category: "Biology",
+            title: "What is biology?",
+            content: "Biology is the scientific study of living organisms and their structure, functions, growth, evolution, and interactions.",
+            keywords: ["biology", "living organisms", "life", "organisms"]
+        },
+        {
+            id: "biology_002",
+            category: "Biology",
+            title: "What is a cell?",
+            content: "A cell is the basic structural and functional unit of life. Some organisms consist of one cell, while others contain many cells.",
+            keywords: ["cell", "biology", "living things", "organism"]
+        },
+        {
+            id: "biology_003",
+            category: "Biology",
+            title: "What is photosynthesis?",
+            content: "Photosynthesis is the process through which plants, algae, and certain bacteria use light energy to convert carbon dioxide and water into energy-rich organic compounds, releasing oxygen in the process.",
+            keywords: ["photosynthesis", "plants", "sunlight", "carbon dioxide", "oxygen", "chlorophyll"]
+        },
+        {
+            id: "biology_004",
+            category: "Biology",
+            title: "What is DNA?",
+            content: "DNA, or deoxyribonucleic acid, is the molecule that stores hereditary genetic information in most living organisms.",
+            keywords: ["dna", "genetics", "genes", "hereditary", "genetic information"]
+        },
+
+        // TECHNOLOGY
+        {
+            id: "technology_001",
+            category: "Technology",
+            title: "What is artificial intelligence?",
+            content: "Artificial intelligence is a field of computing focused on building systems that perform tasks associated with human intelligence, such as language processing, pattern recognition, reasoning, and learning.",
+            keywords: ["artificial intelligence", "ai", "machine intelligence", "smart systems"]
+        },
+        {
+            id: "technology_002",
+            category: "Technology",
+            title: "What is machine learning?",
+            content: "Machine learning is a branch of artificial intelligence in which computer systems learn patterns from data to make predictions or decisions without being explicitly programmed for every individual case.",
+            keywords: ["machine learning", "ml", "artificial intelligence", "training data", "models"]
+        },
+        {
+            id: "technology_003",
+            category: "Technology",
+            title: "What is an algorithm?",
+            content: "An algorithm is a defined sequence of instructions or steps for solving a problem or completing a task.",
+            keywords: ["algorithm", "programming", "instructions", "problem solving"]
+        },
+        {
+            id: "technology_004",
+            category: "Technology",
+            title: "What is the internet?",
+            content: "The internet is a global network of interconnected computer networks that communicate using standard protocols. It supports services such as websites, email, and online communication.",
+            keywords: ["internet", "network", "web", "online", "computer networks"]
+        },
+        {
+            id: "technology_005",
+            category: "Technology",
+            title: "What is a database?",
+            content: "A database is an organised collection of information that can be stored, searched, updated, and managed using software.",
+            keywords: ["database", "data storage", "records", "information", "db"]
+        },
+        {
+            id: "technology_006",
+            category: "Technology",
+            title: "What is an API?",
+            content: "An API, or application programming interface, defines how different software components communicate and exchange information.",
+            keywords: ["api", "application programming interface", "software communication", "integration"]
+        },
+        {
+            id: "technology_007",
+            category: "Technology",
+            title: "What is RAM?",
+            content: "RAM, or random-access memory, is temporary working memory used by a computer while programs are running. Its contents are generally lost when power is turned off.",
+            keywords: ["ram", "random access memory", "computer memory", "temporary memory"]
+        },
+        {
+            id: "technology_008",
+            category: "Technology",
+            title: "What is a CPU?",
+            content: "A CPU, or central processing unit, executes program instructions and performs many of the calculations and control operations needed by a computer.",
+            keywords: ["cpu", "processor", "central processing unit", "computer"]
+        },
+        {
+            id: "technology_009",
+            category: "Technology",
+            title: "What is an operating system?",
+            content: "An operating system manages computer hardware and software resources and provides services that applications use. Examples include Windows, Linux, macOS, Android, and iOS.",
+            keywords: ["operating system", "os", "windows", "linux", "android", "software"]
+        },
+
+        // MATHEMATICS
+        {
+            id: "math_001",
+            category: "Mathematics",
+            title: "What is mathematics?",
+            content: "Mathematics is the study of numbers, quantities, structures, patterns, shapes, and logical relationships.",
+            keywords: ["mathematics", "math", "numbers", "patterns", "logic"]
+        },
+        {
+            id: "math_002",
+            category: "Mathematics",
+            title: "What is a prime number?",
+            content: "A prime number is a whole number greater than 1 that has exactly two positive divisors: 1 and itself.",
+            keywords: ["prime number", "primes", "divisors", "mathematics"]
+        },
+        {
+            id: "math_003",
+            category: "Mathematics",
+            title: "What is a percentage?",
+            content: "A percentage expresses a quantity as a fraction of 100. For example, 25 percent means 25 out of 100.",
+            keywords: ["percentage", "percent", "fraction", "100"]
+        },
+        {
+            id: "math_004",
+            category: "Mathematics",
+            title: "What is an equation?",
+            content: "An equation is a mathematical statement that says two expressions have equal values.",
+            keywords: ["equation", "equal", "algebra", "mathematics"]
+        },
+        {
+            id: "math_005",
+            category: "Mathematics",
+            title: "What is the Pythagorean theorem?",
+            content: "For a right-angled triangle, the square of the hypotenuse equals the sum of the squares of the other two sides: a squared plus b squared equals c squared.",
+            keywords: ["pythagorean theorem", "right triangle", "hypotenuse", "geometry"]
+        },
+
+        // GEOGRAPHY
+        {
+            id: "geography_001",
+            category: "Geography",
+            title: "What is geography?",
+            content: "Geography is the study of Earth's places, environments, physical features, people, and the relationships between human societies and their surroundings.",
+            keywords: ["geography", "earth", "places", "environment", "continents"]
+        },
+        {
+            id: "geography_002",
+            category: "Geography",
+            title: "How many continents are there?",
+            content: "A commonly taught model recognises seven continents: Asia, Africa, North America, South America, Antarctica, Europe, and Australia.",
+            keywords: ["continents", "seven continents", "asia", "africa", "europe"]
+        },
+        {
+            id: "geography_003",
+            category: "Geography",
+            title: "What is the equator?",
+            content: "The equator is an imaginary line around Earth at zero degrees latitude. It divides Earth into the Northern and Southern Hemispheres.",
+            keywords: ["equator", "latitude", "hemisphere", "earth"]
+        },
+
+        // HISTORY
+        {
+            id: "history_001",
+            category: "History",
+            title: "What is history?",
+            content: "History is the study of the past using evidence such as written records, objects, buildings, and other historical sources.",
+            keywords: ["history", "past", "historical events", "civilization"]
+        },
+        {
+            id: "history_002",
+            category: "History",
+            title: "What was the Industrial Revolution?",
+            content: "The Industrial Revolution was a period of major economic and technological change, beginning in Britain in the eighteenth century, when machine-based manufacturing and factory production expanded.",
+            keywords: ["industrial revolution", "factories", "machines", "britain", "industrialization"]
+        },
+
+        // ENGLISH
+        {
+            id: "english_001",
+            category: "English",
+            title: "What is a noun?",
+            content: "A noun is a word used to name a person, place, thing, or idea. Examples include student, city, book, and freedom.",
+            keywords: ["noun", "grammar", "person", "place", "thing", "idea"]
+        },
+        {
+            id: "english_002",
+            category: "English",
+            title: "What is a verb?",
+            content: "A verb is a word that expresses an action, occurrence, or state of being. Examples include run, think, become, and exist.",
+            keywords: ["verb", "grammar", "action word", "action", "being"]
+        },
+        {
+            id: "english_003",
+            category: "English",
+            title: "What is an adjective?",
+            content: "An adjective is a word that describes or gives more information about a noun or pronoun. Examples include bright, careful, and beautiful.",
+            keywords: ["adjective", "grammar", "describing word", "description"]
+        },
+        {
+            id: "english_004",
+            category: "English",
+            title: "What is a metaphor?",
+            content: "A metaphor is a figure of speech that describes one thing as another to suggest a similarity. For example, saying that time is a thief suggests that time takes things away.",
+            keywords: ["metaphor", "figure of speech", "literature", "comparison"]
+        },
+
+        // BUSINESS
+        {
+            id: "business_001",
+            category: "Business",
+            title: "What is business?",
+            content: "A business is an organisation or activity that provides goods or services, usually with the aim of earning revenue and generating profit.",
+            keywords: ["business", "company", "goods", "services", "enterprise"]
+        },
+        {
+            id: "business_002",
+            category: "Business",
+            title: "What is profit?",
+            content: "Profit is the amount remaining when total costs and expenses are subtracted from total revenue.",
+            keywords: ["profit", "revenue", "expenses", "income", "business"]
+        },
+        {
+            id: "business_003",
+            category: "Business",
+            title: "What is marketing?",
+            content: "Marketing involves understanding customers and communicating the value of products or services through activities such as research, promotion, pricing, and distribution.",
+            keywords: ["marketing", "advertising", "customers", "promotion", "sales"]
+        },
+        {
+            id: "business_004",
+            category: "Business",
+            title: "What is supply and demand?",
+            content: "Supply describes how much of a product sellers are willing to offer at different prices. Demand describes how much buyers are willing and able to purchase. Their interaction influences market prices and quantities.",
+            keywords: ["supply", "demand", "economics", "market", "price"]
+        },
+
+        // ACCOUNTING
+        {
+            id: "accounting_001",
+            category: "Accounting",
+            title: "What is accounting?",
+            content: "Accounting is the process of recording, organising, summarising, and reporting financial transactions and information.",
+            keywords: ["accounting", "accounts", "financial records", "transactions"]
+        },
+        {
+            id: "accounting_002",
+            category: "Accounting",
+            title: "What is an asset?",
+            content: "An asset is a resource controlled by an individual or organisation that has economic value or is expected to provide future benefits.",
+            keywords: ["asset", "accounting", "resources", "economic value"]
+        },
+        {
+            id: "accounting_003",
+            category: "Accounting",
+            title: "What is a liability?",
+            content: "A liability is a present obligation of an organisation to transfer an economic resource, such as a loan or an unpaid bill.",
+            keywords: ["liability", "debt", "loan", "accounting", "obligation"]
+        },
+        {
+            id: "accounting_004",
+            category: "Accounting",
+            title: "What is the accounting equation?",
+            content: "The basic accounting equation is Assets = Liabilities + Owner's Equity. It expresses the relationship between what an entity controls and the claims against those resources.",
+            keywords: ["accounting equation", "assets", "liabilities", "equity", "balance sheet"]
+        },
+
+        // EVERYDAY KNOWLEDGE
+        {
+            id: "everyday_001",
+            category: "Everyday Knowledge",
+            title: "Why is the sky blue?",
+            content: "The sky appears blue because air molecules scatter shorter wavelengths of sunlight, especially blue light, more strongly than longer wavelengths. This is called Rayleigh scattering.",
+            keywords: ["sky blue", "blue sky", "rayleigh scattering", "sunlight"]
+        },
+        {
+            id: "everyday_002",
+            category: "Everyday Knowledge",
+            title: "Why do we have day and night?",
+            content: "Earth rotates on its axis. The side facing the Sun experiences daytime, while the side facing away experiences nighttime.",
+            keywords: ["day and night", "earth rotation", "sun", "night"]
+        },
+        {
+            id: "everyday_004",
+            category: "Everyday Knowledge",
+            title: "What happens when Earth rotates?",
+            content: "Earth rotates around an imaginary line called its axis, completing approximately one rotation every 24 hours. This rotation causes day and night: places facing the Sun experience daytime, while places facing away experience nighttime. Earth's rotation also makes the Sun appear to move across the sky.",
+            keywords: [
+                "earth rotation",
+                "earth rotates",
+                "rotation of earth",
+                "earth spinning",
+                "earth spins",
+                "day and night",
+                "axis",
+                "24 hours"
+            ],
+            synonyms: [
+                "what happens when earth spins",
+                "why does earth spin",
+                "how does earth rotation work",
+                "earth turning on its axis",
+                "what causes day and night"
+            ]
+        },
+        {
+            id: "everyday_003",
+            category: "Everyday Knowledge",
+            title: "What is a leap year?",
+            content: "A leap year has 366 days instead of 365. In the Gregorian calendar, a year is a leap year if it is divisible by 4, except century years must also be divisible by 400.",
+            keywords: ["leap year", "calendar", "february", "366 days"]
+        },
+
+        // ======================================
+        // KNOWLEDGE EXPANSION — VERSION 2.2
+        // ======================================
+
+        // SCIENCE
+        {
+            id: "science_008",
+            category: "Science",
+            title: "What is the scientific method?",
+            content: "The scientific method is a systematic approach to investigating questions. It commonly involves making observations, asking questions, forming hypotheses, testing them through investigations, analysing results, and drawing conclusions.",
+            keywords: ["scientific method", "experiment", "hypothesis", "observation", "research"],
+            synonyms: ["how scientists investigate", "steps of scientific research"]
+        },
+        {
+            id: "science_009",
+            category: "Science",
+            title: "What is a hypothesis?",
+            content: "A hypothesis is a proposed explanation or prediction that can be tested through observation or investigation.",
+            keywords: ["hypothesis", "prediction", "scientific test", "experiment"],
+            synonyms: ["testable explanation", "scientific prediction"]
+        },
+        {
+            id: "science_010",
+            category: "Science",
+            title: "What is force?",
+            content: "A force is an interaction that can change an object's motion or shape. Force is measured in newtons.",
+            keywords: ["force", "push", "pull", "newton", "motion"],
+            synonyms: ["push or pull", "what changes motion"]
+        },
+        {
+            id: "science_011",
+            category: "Science",
+            title: "What is temperature?",
+            content: "Temperature measures how hot or cold something is. It is related to the average kinetic energy of the particles in a substance.",
+            keywords: ["temperature", "heat", "hot", "cold", "celsius", "kelvin"],
+            synonyms: ["how hot something is", "measure of hot and cold"]
+        },
+        {
+            id: "science_012",
+            category: "Science",
+            title: "What is sound?",
+            content: "Sound is a mechanical wave produced by vibrations. It travels through materials such as air, water, and solids, but cannot travel through a vacuum.",
+            keywords: ["sound", "vibration", "sound waves", "frequency", "hearing"],
+            synonyms: ["how sound travels", "what produces sound"]
+        },
+
+        // PHYSICS
+        {
+            id: "physics_005",
+            category: "Physics",
+            title: "What is Newton's third law?",
+            content: "Newton's third law states that when one object exerts a force on another object, the second object exerts an equal-magnitude force in the opposite direction on the first.",
+            keywords: ["newton third law", "action reaction", "equal opposite forces"],
+            synonyms: ["every action has a reaction", "action and reaction"]
+        },
+        {
+            id: "physics_006",
+            category: "Physics",
+            title: "What is friction?",
+            content: "Friction is a force that opposes relative motion or attempted motion between surfaces in contact.",
+            keywords: ["friction", "resistance", "surfaces", "motion"],
+            synonyms: ["force that slows objects", "why objects rub and slow down"]
+        },
+        {
+            id: "physics_007",
+            category: "Physics",
+            title: "What is kinetic energy?",
+            content: "Kinetic energy is the energy an object has because of its motion. For an object of mass m moving at speed v, it is calculated as one half multiplied by m and v squared.",
+            keywords: ["kinetic energy", "motion", "moving object", "energy"],
+            synonyms: ["energy of movement", "energy something has while moving"]
+        },
+        {
+            id: "physics_008",
+            category: "Physics",
+            title: "What is potential energy?",
+            content: "Potential energy is stored energy associated with an object's position, arrangement, or condition. Gravitational potential energy depends on factors such as mass, height, and gravitational field strength.",
+            keywords: ["potential energy", "stored energy", "height", "position"],
+            synonyms: ["energy stored because of position"]
+        },
+        {
+            id: "physics_009",
+            category: "Physics",
+            title: "What is pressure?",
+            content: "Pressure is the force acting perpendicular to a surface divided by the area of that surface. Its SI unit is the pascal.",
+            keywords: ["pressure", "force", "area", "pascal"],
+            synonyms: ["force per unit area"]
+        },
+
+        // CHEMISTRY
+        {
+            id: "chemistry_004",
+            category: "Chemistry",
+            title: "What is an element?",
+            content: "A chemical element is a pure substance made of atoms that all have the same number of protons in their nuclei.",
+            keywords: ["element", "chemical element", "atoms", "protons", "periodic table"],
+            synonyms: ["basic type of chemical substance"]
+        },
+        {
+            id: "chemistry_005",
+            category: "Chemistry",
+            title: "What is a chemical compound?",
+            content: "A chemical compound is a substance made from two or more different elements chemically bonded together in a fixed proportion.",
+            keywords: ["compound", "chemical compound", "elements", "chemical bonds"],
+            synonyms: ["substance made of different bonded elements"]
+        },
+        {
+            id: "chemistry_006",
+            category: "Chemistry",
+            title: "What is a chemical reaction?",
+            content: "A chemical reaction is a process in which substances called reactants are transformed into different substances called products through changes in chemical bonds.",
+            keywords: ["chemical reaction", "reactants", "products", "chemical change"],
+            synonyms: ["how substances change into new substances"]
+        },
+        {
+            id: "chemistry_007",
+            category: "Chemistry",
+            title: "What is evaporation?",
+            content: "Evaporation is the process in which particles at the surface of a liquid gain enough energy to enter the gas state. It can occur below the liquid's boiling point.",
+            keywords: ["evaporation", "liquid", "gas", "water cycle"],
+            synonyms: ["liquid turning into gas", "how water evaporates"]
+        },
+
+        // BIOLOGY
+        {
+            id: "biology_005",
+            category: "Biology",
+            title: "What is a nucleus in a cell?",
+            content: "In most eukaryotic cells, the nucleus is a membrane-bound structure that contains most of the cell's genetic material and helps regulate cell activities.",
+            keywords: ["cell nucleus", "nucleus", "dna", "cell structure"],
+            synonyms: ["control centre of the cell"]
+        },
+        {
+            id: "biology_006",
+            category: "Biology",
+            title: "What are mitochondria?",
+            content: "Mitochondria are structures in eukaryotic cells where much of the energy released from food molecules is used to produce ATP through cellular respiration.",
+            keywords: ["mitochondria", "mitochondrion", "atp", "cell energy", "respiration"],
+            synonyms: ["energy-producing structures in cells"]
+        },
+       {
+    id: "biology_007",
+    category: "Biology",
+    title: "What is cellular respiration?",
+    content: "Cellular respiration is the process cells use to release usable energy from nutrients such as glucose and transfer that energy into ATP. In aerobic cellular respiration, oxygen is used. In eukaryotic cells, mitochondria are the main site of most ATP production.",
+    keywords: [
+        "cellular respiration",
+        "cell energy",
+        "energy production",
+        "cells produce energy",
+        "glucose",
+        "oxygen",
+        "atp",
+        "food energy",
+        "aerobic respiration"
+    ],
+    synonyms: [
+        "how do cells produce energy",
+        "how cells produce energy",
+        "how do cells make energy",
+        "how cells make energy",
+        "how do cells get energy",
+        "how cells get energy from food",
+        "how cells release energy from food",
+        "energy production in cells",
+        "cellular energy production",
+        "how glucose provides energy to cells"
+    ]
+},
+        {
+            id: "biology_008",
+            category: "Biology",
+            title: "What is an ecosystem?",
+            content: "An ecosystem consists of living organisms and the non-living parts of their environment interacting with one another.",
+            keywords: ["ecosystem", "environment", "organisms", "habitat"],
+            synonyms: ["living things and their environment"]
+        },
+        {
+            id: "biology_009",
+            category: "Biology",
+            title: "What is evolution?",
+            content: "Evolution is the change in inherited characteristics of populations over generations. It helps explain the diversity and relationships of living organisms.",
+            keywords: ["evolution", "natural selection", "adaptation", "species"],
+            synonyms: ["how living populations change over generations"]
+        },
+
+        // TECHNOLOGY
+        {
+            id: "technology_010",
+            category: "Technology",
+            title: "What is software?",
+            content: "Software is a collection of programs and related instructions or data that tell a computer or device how to perform tasks.",
+            keywords: ["software", "program", "applications", "computer"],
+            synonyms: ["programs that run on a computer"]
+        },
+        {
+            id: "technology_011",
+            category: "Technology",
+            title: "What is hardware?",
+            content: "Hardware refers to the physical components of a computer or electronic device, such as its processor, memory, screen, keyboard, and storage.",
+            keywords: ["hardware", "computer parts", "cpu", "memory", "devices"],
+            synonyms: ["physical parts of a computer"]
+        },
+        {
+            id: "technology_012",
+            category: "Technology",
+            title: "What is a web browser?",
+            content: "A web browser is software used to access and display websites and other content on the World Wide Web. Examples include Chrome, Firefox, Edge, and Safari.",
+            keywords: ["browser", "web browser", "chrome", "firefox", "edge", "website"],
+            synonyms: ["program used to open websites"]
+        },
+        {
+            id: "technology_013",
+            category: "Technology",
+            title: "What is cloud computing?",
+            content: "Cloud computing provides computing resources such as storage, servers, databases, and software over a network, commonly the internet.",
+            keywords: ["cloud computing", "cloud storage", "servers", "online computing"],
+            synonyms: ["using internet servers for computing"]
+        },
+        {
+            id: "technology_014",
+            category: "Technology",
+            title: "What is cybersecurity?",
+            content: "Cybersecurity is the practice of protecting computers, networks, software, and data from unauthorised access, disruption, damage, and other digital threats.",
+            keywords: ["cybersecurity", "security", "privacy", "hacking", "data protection"],
+            synonyms: ["protecting computers and information online"]
+        },
+
+        // MATHEMATICS
+        {
+            id: "math_006",
+            category: "Mathematics",
+            title: "What is an average?",
+            content: "In everyday mathematics, the arithmetic mean is found by adding all the values and dividing the total by the number of values.",
+            keywords: ["average", "mean", "arithmetic mean", "mathematics"],
+            synonyms: ["how to find the average"]
+        },
+        {
+            id: "math_007",
+            category: "Mathematics",
+            title: "What is a ratio?",
+            content: "A ratio compares two or more quantities by division. Ratios can be written using a colon, as a fraction, or in words.",
+            keywords: ["ratio", "comparison", "proportion", "mathematics"],
+            synonyms: ["comparison between quantities"]
+        },
+        {
+            id: "math_008",
+            category: "Mathematics",
+            title: "What is probability?",
+            content: "Probability measures how likely an event is to happen. It ranges from 0 for an impossible event to 1 for a certain event.",
+            keywords: ["probability", "chance", "likelihood", "events"],
+            synonyms: ["how likely something is to happen"]
+        },
+        {
+            id: "math_009",
+            category: "Mathematics",
+            title: "What is an integer?",
+            content: "An integer is a whole number that can be positive, negative, or zero. Integers do not include fractions or decimal parts.",
+            keywords: ["integer", "whole number", "negative", "positive", "zero"],
+            synonyms: ["positive and negative whole numbers"]
+        },
+
+        // GEOGRAPHY
+        {
+            id: "geography_004",
+            category: "Geography",
+            title: "What is the atmosphere?",
+            content: "The atmosphere is the layer of gases surrounding Earth. It helps regulate temperature, provides gases needed by living organisms, and protects life from some harmful solar radiation.",
+            keywords: ["atmosphere", "air", "earth", "gases", "layers"],
+            synonyms: ["layer of air around earth"]
+        },
+        {
+            id: "geography_005",
+            category: "Geography",
+            title: "What is the water cycle?",
+            content: "The water cycle describes the continuous movement of water through processes including evaporation, condensation, precipitation, and collection.",
+            keywords: ["water cycle", "evaporation", "condensation", "precipitation", "rain"],
+            synonyms: ["how water moves around earth"]
+        },
+        {
+            id: "geography_006",
+            category: "Geography",
+            title: "What causes seasons?",
+            content: "Earth's seasons are mainly caused by the tilt of its rotational axis as Earth travels around the Sun. Different regions receive different angles and durations of sunlight throughout the year.",
+            keywords: ["seasons", "earth tilt", "summer", "winter", "orbit"],
+            synonyms: ["why summer and winter happen", "why seasons change"]
+        },
+
+        // HISTORY
+        {
+            id: "history_003",
+            category: "History",
+            title: "What was ancient Egypt?",
+            content: "Ancient Egypt was a civilisation that developed along the Nile River in northeastern Africa. It is known for its pharaohs, monumental architecture, writing systems, and long history.",
+            keywords: ["ancient egypt", "egypt", "pharaohs", "nile", "civilisation"],
+            synonyms: ["civilisation of the pharaohs"]
+        },
+        {
+            id: "history_004",
+            category: "History",
+            title: "What was the Silk Road?",
+            content: "The Silk Road was a network of trade routes connecting parts of Asia with the Middle East and Europe. It supported the exchange of goods, ideas, technologies, and cultures.",
+            keywords: ["silk road", "trade routes", "asia", "europe", "history"],
+            synonyms: ["historic trade routes between asia and europe"]
+        },
+
+        // ENGLISH
+        {
+            id: "english_005",
+            category: "English",
+            title: "What is a pronoun?",
+            content: "A pronoun is a word used in place of a noun or noun phrase. Examples include he, she, they, it, and we.",
+            keywords: ["pronoun", "grammar", "noun", "english"],
+            synonyms: ["word used instead of a noun"]
+        },
+        {
+            id: "english_006",
+            category: "English",
+            title: "What is an adverb?",
+            content: "An adverb modifies a verb, adjective, or another adverb. It can describe how, when, where, or to what extent something happens.",
+            keywords: ["adverb", "grammar", "verb", "description"],
+            synonyms: ["word that describes how an action happens"]
+        },
+
+        // BUSINESS
+        {
+            id: "business_005",
+            category: "Business",
+            title: "What is a startup?",
+            content: "A startup is a young business created to develop and test a product, service, or business model, often with the aim of growing.",
+            keywords: ["startup", "new business", "entrepreneurship", "company"],
+            synonyms: ["newly created business"]
+        },
+        {
+            id: "business_006",
+            category: "Business",
+            title: "What is an entrepreneur?",
+            content: "An entrepreneur is a person who starts or organises a business venture and takes responsibility for its opportunities and risks.",
+            keywords: ["entrepreneur", "business owner", "startup", "enterprise"],
+            synonyms: ["person who starts a business"]
+        },
+
+        // ACCOUNTING
+        {
+            id: "accounting_005",
+            category: "Accounting",
+            title: "What is revenue?",
+            content: "Revenue is the income a business earns from its ordinary activities, such as selling goods or providing services, before expenses are deducted.",
+            keywords: ["revenue", "sales", "income", "business"],
+            synonyms: ["money a business earns before expenses"]
+        },
+        {
+            id: "accounting_006",
+            category: "Accounting",
+            title: "What is a balance sheet?",
+            content: "A balance sheet is a financial statement that reports an organisation's assets, liabilities, and equity at a particular point in time.",
+            keywords: ["balance sheet", "assets", "liabilities", "equity", "accounting"],
+            synonyms: ["financial statement showing what a business owns and owes"]
+        },
+
+        // EVERYDAY KNOWLEDGE
+        {
+            id: "everyday_005",
+            category: "Everyday Knowledge",
+            title: "Why does ice float on water?",
+            content: "Ice usually floats on liquid water because it is less dense. When water freezes, hydrogen bonds form an open crystal structure that occupies more space than the same mass of liquid water.",
+            keywords: ["ice", "water", "floating", "density", "freezing"],
+            synonyms: ["why frozen water floats", "why ice stays on top of water"]
+        },
+        {
+            id: "everyday_006",
+            category: "Everyday Knowledge",
+            title: "Why do we see lightning before hearing thunder?",
+            content: "We usually see lightning before hearing thunder because light travels much faster than sound through air. Thunder is the sound produced by the rapid heating and expansion of air along a lightning channel.",
+            keywords: ["lightning", "thunder", "sound", "light", "storm"],
+            synonyms: ["why thunder comes after lightning"]
+        },
+        {
+            id: "everyday_007",
+            category: "Everyday Knowledge",
+            title: "Why do objects float?",
+            content: "An object floats when the upward buoyant force from the fluid can balance its weight. Whether it floats depends on factors including its average density and the fluid's density.",
+            keywords: ["floating", "buoyancy", "density", "water", "objects"],
+            synonyms: ["why things float in water"]
+        },
+        {
+            id: "everyday_008",
+            category: "Everyday Knowledge",
+            title: "Why do shadows form?",
+            content: "A shadow forms when an opaque object blocks some of the light travelling from a source. The shape and position of the shadow depend on the object, light source, and surface.",
+            keywords: ["shadow", "light", "opaque object", "sunlight"],
+            synonyms: ["how shadows are made", "why objects make shadows"]
+        }
+
+        
+        
+    ];
+
+    // ======================================
+    // NORMALIZATION
+    // ======================================
+
+    function normalize(text) {
+        return String(text || "")
+            .normalize("NFKC")
+            .toLowerCase()
+            .replace(/[’‘]/g, "'")
+            .replace(/[^\p{L}\p{N}\s]/gu, " ")
+            .replace(/\s+/g, " ")
+            .trim();
+    }
+
+    const stopWords = new Set([
+        "a", "an", "the", "is", "are", "was", "were",
+        "what", "who", "when", "where", "why", "how",
+        "do", "does", "did", "can", "could", "would",
+        "should", "please", "tell", "me", "about",
+        "explain", "define", "meaning", "of", "for",
+        "in", "on", "at", "to", "and", "or",
+        "i", "you", "your", "it", "this", "that",
+        "thing", "things", "something"
+    ]);
+
+    function getTokens(text) {
+        return normalize(text)
+            .split(" ")
+            .filter(word =>
+                word.length > 1 &&
+                !stopWords.has(word)
+            );
+    }
+
+    function unique(values) {
+        return [...new Set(values)];
+    }
+
+    // ======================================
+    // CONCEPT SYNONYMS
+    // ======================================
+
+    const conceptGroups = [
+        {
+            terms: [
+                "gravity", "gravitational force",
+                "things fall", "fall toward ground",
+                "falling down", "pulled toward earth",
+                "objects drop", "why things fall",
+                "fall to the ground", "pull of earth"
+            ],
+            concepts: ["gravity", "falling", "attraction", "earth"]
+        },
+        {
+            terms: [
+                "energy", "ability to do work",
+                "power to cause change", "capacity to work"
+            ],
+            concepts: ["energy", "work", "change"]
+        },
+        {
+            terms: [
+                "matter", "physical substance",
+                "things made of atoms", "occupies space"
+            ],
+            concepts: ["matter", "mass", "substance"]
+        },
+        {
+            terms: [
+                "artificial intelligence", "machine intelligence",
+                "computer intelligence", "ai"
+            ],
+            concepts: ["artificial", "intelligence", "computers"]
+        },
+        {
+            terms: [
+                "machine learning", "computers learn",
+                "learning from data", "learn from examples"
+            ],
+            concepts: ["machine", "learning", "data"]
+        },
+        {
+            terms: [
+                "photosynthesis", "plants make food",
+                "how plants get energy", "plants use sunlight"
+            ],
+            concepts: ["photosynthesis", "plants", "sunlight"]
+        },
+        {
+            terms: [
+                "electricity", "electric current",
+                "flow of electric charge", "electrical energy"
+            ],
+            concepts: ["electricity", "charge", "current"]
+        },
+        {
+            terms: [
+                "velocity", "speed and direction",
+                "rate of displacement"
+            ],
+            concepts: ["velocity", "speed", "direction"]
+        },
+        {
+            terms: [
+                "acceleration", "change in velocity",
+                "speeding up", "slowing down"
+            ],
+            concepts: ["acceleration", "velocity", "motion"]
+        },
+        {
+            terms: [
+                "database", "organized data",
+                "collection of information", "stored records"
+            ],
+            concepts: ["database", "data", "records"]
+        }
+    ];
+
+    function getConcepts(text) {
+        const normalized = normalize(text);
+        const concepts = [];
+
+        for (const group of conceptGroups) {
+            if (group.terms.some(term => {
+                const normalizedTerm = normalize(term);
+                return normalized.includes(normalizedTerm);
+            })) {
+                concepts.push(...group.concepts);
+            }
+        }
+
+        return unique(concepts);
+    }
+
+    // ======================================
+    // RELEVANCE RANKING
+    // ======================================
+
+    function scoreEntry(query, entry) {
+        const normalizedQuery = normalize(query);
+        const normalizedTitle = normalize(entry.title);
+        const queryTokens = getTokens(query);
+
+        if (!normalizedQuery || !normalizedTitle) return 0;
+
+        const titleTokens = new Set(getTokens(entry.title));
+        const keywordTokens = new Set(
+            (entry.keywords || entry.tags || []).flatMap(getTokens)
+        );
+        const contentTokens = new Set(getTokens(entry.content));
+
+        const synonymTokens = new Set(
+            (entry.synonyms || []).flatMap(getTokens)
+        );
+
+        let score = 0;
+
+        if (normalizedQuery === normalizedTitle) {
+            score += 100;
+        }
+
+        if (
+            normalizedTitle.length > 3 &&
+            normalizedQuery.includes(normalizedTitle)
+        ) {
+            score += 45;
+        }
+
+        for (const token of queryTokens) {
+            if (titleTokens.has(token)) score += 15;
+            if (keywordTokens.has(token)) score += 10;
+            if (synonymTokens.has(token)) score += 10;
+            if (contentTokens.has(token)) score += 2;
+        }
+
+        const matchedTokens = queryTokens.filter(token =>
+            titleTokens.has(token) ||
+            keywordTokens.has(token) ||
+            synonymTokens.has(token)
+        );
+
+        if (queryTokens.length) {
+            score += (
+                matchedTokens.length / queryTokens.length
+            ) * 15;
+        }
+
+        const queryConcepts = getConcepts(query);
+        const entryConcepts = getConcepts(
+            entry.title + " " +
+            (entry.keywords || []).join(" ") + " " +
+            (entry.synonyms || []).join(" ")
+        );
+
+        for (const concept of queryConcepts) {
+            if (entryConcepts.includes(concept)) {
+                score += 30;
+            }
+        }
+
+        for (const synonym of entry.synonyms || []) {
+            const phrase = normalize(synonym);
+
+            if (
+                phrase.length > 3 &&
+                normalizedQuery.includes(phrase)
+            ) {
+                score += 40;
+            }
+        }
+
+        if (queryTokens.length === 1) {
+            if (
+                !titleTokens.has(queryTokens[0]) &&
+                !keywordTokens.has(queryTokens[0])
+            ) {
+                score *= 0.5;
+            }
+        }
+
+        return Math.round(score * 100) / 100;
+    }
+
+    // ======================================
+    // SEARCH BUILT-IN KNOWLEDGE
+    // ======================================
+
+    function search(query, options = {}) {
+        if (typeof query !== "string" || !query.trim()) {
+            return [];
+        }
+
+        const limit = Math.max(
+            1,
+            Math.min(Number(options.limit) || 5, 20)
+        );
+
+        const category = options.category
+            ? normalize(options.category)
+            : null;
+
+        const minimumScore = Number.isFinite(options.minimumScore)
+            ? options.minimumScore
+            : 12;
+
+        return knowledge
+            .filter(entry =>
+                !category ||
+                normalize(entry.category) === category
+            )
+            .map(entry => ({
+                ...entry,
+                score: scoreEntry(query, entry)
+            }))
+            .filter(entry => entry.score >= minimumScore)
+            .sort((a, b) => b.score - a.score)
+            .slice(0, limit);
+    }
+
+    // ======================================
+    // GET KNOWLEDGE BY ID
+    // ======================================
+
+    function getById(id) {
+        return knowledge.find(entry => entry.id === id) || null;
+    }
+
+    // ======================================
+    // GET ALL KNOWLEDGE
+    // ======================================
+
+    function getAll() {
+        return knowledge.map(entry => ({ ...entry }));
+    }
+
+    // ======================================
+    // GET CATEGORIES
+    // ======================================
+
+    function getCategories() {
+        return [...new Set(
+            knowledge.map(entry => entry.category)
+        )].sort();
+    }
+
+    // ======================================
+    // ADD USER-SAVED KNOWLEDGE
+    // ======================================
+
+    async function add(entry) {
+        if (!entry || typeof entry !== "object") {
+            return {
+                success: false,
+                error: "A valid knowledge entry is required."
+            };
+        }
+
+        if (
+            typeof entry.title !== "string" ||
+            !entry.title.trim() ||
+            typeof entry.content !== "string" ||
+            !entry.content.trim()
+        ) {
+            return {
+                success: false,
+                error: "Both a title and content are required."
+            };
+        }
+
+        if (
+            typeof AethraStorage === "undefined" ||
+            typeof AethraStorage.saveKnowledge !== "function"
+        ) {
+            return {
+                success: false,
+                error: "Local knowledge storage is not available."
+            };
+        }
+
+        try {
+            const saved = await AethraStorage.saveKnowledge({
+                id: entry.id,
+                title: entry.title.trim(),
+                content: entry.content.trim(),
+                category: entry.category || "General",
+                tags: Array.isArray(entry.tags) ? entry.tags : [],
+                keywords: Array.isArray(entry.keywords)
+                    ? entry.keywords
+                    : [],
+                synonyms: Array.isArray(entry.synonyms)
+                    ? entry.synonyms
+                    : []
+            });
+
+            return {
+                success: true,
+                data: saved
+            };
+
+        } catch (error) {
+            console.error("AETHRA knowledge save error:", error);
+
+            return {
+                success: false,
+                error: error.message || "Unable to save this entry."
+            };
+        }
+    }
+
+    // ======================================
+    // SEARCH BUILT-IN + SAVED KNOWLEDGE
+    // ======================================
+
+    async function searchAll(query, options = {}) {
+        if (typeof query !== "string" || !query.trim()) {
+            return [];
+        }
+
+        const limit = Math.max(
+            1,
+            Math.min(Number(options.limit) || 5, 20)
+        );
+
+        const minimumScore = Number.isFinite(options.minimumScore)
+            ? options.minimumScore
+            : 12;
+
+        const builtInResults = search(query, {
+            ...options,
+            limit: 20,
+            minimumScore
+        });
+
+        let savedResults = [];
+
+        try {
+            if (
+                typeof AethraStorage !== "undefined" &&
+                typeof AethraStorage.getKnowledge === "function"
+            ) {
+                const saved = await AethraStorage.getKnowledge();
+
+                if (Array.isArray(saved)) {
+                    savedResults = saved
+                        .filter(entry =>
+                            entry &&
+                            typeof entry.title === "string" &&
+                            typeof entry.content === "string"
+                        )
+                        .map(entry => {
+                            const keywords = [
+                                ...(Array.isArray(entry.keywords)
+                                    ? entry.keywords
+                                    : []),
+                                ...(Array.isArray(entry.tags)
+                                    ? entry.tags
+                                    : [])
+                            ];
+
+                            return {
+                                ...entry,
+                                score: scoreEntry(query, {
+                                    ...entry,
+                                    keywords
+                                })
+                            };
+                        })
+                        .filter(entry => entry.score >= minimumScore);
+                }
+            }
+
+        } catch (error) {
+            console.warn(
+                "AETHRA saved knowledge search failed:",
+                error
+            );
+        }
+
+        const combined = new Map();
+
+        for (const entry of [...builtInResults, ...savedResults]) {
+            const id = entry.id ||
+                `saved_${normalize(entry.title)}`;
+
+            const existing = combined.get(id);
+
+            if (!existing || entry.score > existing.score) {
+                combined.set(id, entry);
+            }
+        }
+
+        return [...combined.values()]
+            .sort((a, b) => b.score - a.score)
+            .slice(0, limit);
+    }
+
+    // ======================================
+    // STORAGE STATUS
+    // ======================================
+
+    function getStatus() {
+        const storageApiAvailable =
+            typeof AethraStorage !== "undefined" &&
+            typeof AethraStorage.getKnowledge === "function" &&
+            typeof AethraStorage.saveKnowledge === "function";
+
+        return {
+            version: VERSION,
+            builtInEntries: knowledge.length,
+            categories: getCategories(),
+            storageAvailable: storageApiAvailable,
+            storageApiAvailable,
+            searchFeatures: [
+                "Token matching",
+                "Keyword matching",
+                "Synonym matching",
+                "Concept matching",
+                "Relevance ranking",
+                "Saved knowledge search"
+            ]
+        };
+    }
+
+    // ======================================
+    // PUBLIC API
+    // ======================================
+
+    return Object.freeze({
+        version: VERSION,
+        search,
+        searchAll,
+        getById,
+        getAll,
+        getCategories,
+        add,
+        getStatus
+    });
+
+})();
+
+console.log(
+    "AETHRA Knowledge Library v" +
+    window.AethraKnowledge.version +
+    " loaded.",
+    window.AethraKnowledge.getStatus()
+);

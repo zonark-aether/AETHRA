@@ -1,0 +1,680 @@
+
+(function () {
+    "use strict";
+
+    const IMAGE_PATH = "city/assets/background/";
+
+    const SCENES = [
+        // ==========================================
+        // CITY — 31 BACKGROUNDS
+        // ==========================================
+
+        {
+            id: "adventurers-guild-exterior",
+            name: "Adventurers Guild — Exterior",
+            description: "The exterior of the Adventurers Guild.",
+            image: "adventurers-guild-exterior.png",
+            region: "city",
+            category: "guild"
+        },
+        {
+            id: "adventurers-guild-interior",
+            name: "Adventurers Guild — Interior",
+            description: "Inside the Adventurers Guild.",
+            image: "adventurers-guild-interior.png",
+            region: "city",
+            category: "guild"
+        },
+        {
+            id: "ancient-dungeon",
+            name: "Ancient Dungeon",
+            description: "An ancient dungeon entrance and surrounding structure.",
+            image: "ancient-dungeon.png",
+            region: "city",
+            category: "dungeon"
+        },
+        {
+            id: "arena-exterior",
+            name: "Arena — Exterior",
+            description: "The exterior grounds of the arena.",
+            image: "arena-exterior.png",
+            region: "city",
+            category: "arena"
+        },
+        {
+            id: "arena-interior",
+            name: "Arena — Interior",
+            description: "The interior of the arena.",
+            image: "arena-interior.png",
+            region: "city",
+            category: "arena"
+        },
+        {
+            id: "central-square",
+            name: "Central Square",
+            description: "The central gathering place of the Zonark Federation.",
+            image: "central-square.png",
+            region: "city",
+            category: "city-center"
+        },
+        {
+            id: "city-approach-road",
+            name: "City Approach Road",
+            description: "The road leading towards the main city entrance.",
+            image: "city-approach-road.png",
+            region: "city",
+            category: "entrance"
+        },
+        {
+            id: "crafting-district-exterior",
+            name: "Crafting District — Exterior",
+            description: "The exterior area of the crafting district.",
+            image: "crafting-district-exterior.png",
+            region: "city",
+            category: "crafting"
+        },
+        {
+            id: "crafting-district-interior",
+            name: "Crafting District — Interior",
+            description: "The interior of the crafting district.",
+            image: "crafting-district-interior.png",
+            region: "city",
+            category: "crafting"
+        },
+        {
+            id: "fantasy-harbour",
+            name: "Fantasy Harbour",
+            description: "A lively harbour beside the water.",
+            image: "fantasy-harbour.png",
+            region: "city",
+            category: "harbour"
+        },
+        {
+            id: "grand-library-exterior",
+            name: "Grand Library — Exterior",
+            description: "The exterior of the Grand Library.",
+            image: "grand-library-exterior.png",
+            region: "city",
+            category: "library"
+        },
+        {
+            id: "grand-library-interior",
+            name: "Grand Library — Interior",
+            description: "The interior of the Grand Library.",
+            image: "grand-library-interior.png",
+            region: "city",
+            category: "library"
+        },
+        {
+            id: "green-meadow",
+            name: "Green Meadow",
+            description: "A peaceful meadow along the route towards the city.",
+            image: "green-meadow.png",
+            region: "city",
+            category: "nature"
+        },
+        {
+            id: "healing-centre-exterior",
+            name: "Magical Healing Centre — Exterior",
+            description: "The exterior of the Magical Healing Centre.",
+            image: "healing-centre-exterior.png",
+            region: "city",
+            category: "healing"
+        },
+        {
+            id: "healing-centre-interior",
+            name: "Magical Healing Centre — Interior",
+            description: "The interior of the Magical Healing Centre.",
+            image: "healing-centre-interior.png",
+            region: "city",
+            category: "healing"
+        },
+        {
+            id: "magic-accessories-shop-exterior",
+            name: "Magic Accessories Shop — Exterior",
+            description: "The exterior of the magic accessories shop.",
+            image: "magic-accessories-shop-exterior.png",
+            region: "city",
+            category: "market"
+        },
+        {
+            id: "magic-accessories-shop-interior",
+            name: "Magic Accessories Shop — Interior",
+            description: "The interior of the magic accessories shop.",
+            image: "magic-accessories-shop-interior.png",
+            region: "city",
+            category: "market"
+        },
+        {
+            id: "main-gate-inside",
+            name: "Main City Gate — Inside",
+            description: "The inner side of the main city gate.",
+            image: "main-gate-inside.png",
+            region: "city",
+            category: "entrance"
+        },
+        {
+            id: "main-gate-outside",
+            name: "Main City Gate — Outside",
+            description: "The outer side of the main city gate.",
+            image: "main-gate-outside.png",
+            region: "city",
+            category: "entrance"
+        },
+        {
+            id: "mansion-exterior",
+            name: "Mansion Exterior",
+            description: "The exterior grounds of the Mansion.",
+            image: "mansion-exterior.png",
+            region: "city",
+            category: "mansion"
+        },
+        {
+            id: "market-district-1",
+            name: "Market District 1",
+            description: "The first market district.",
+            image: "market-district-1.png",
+            region: "city",
+            category: "market"
+        },
+        {
+            id: "market-district-2",
+            name: "Market District 2",
+            description: "The second market district.",
+            image: "market-district-2.png",
+            region: "city",
+            category: "market"
+        },
+        {
+            id: "market-district-3",
+            name: "Market District 3",
+            description: "The third market district.",
+            image: "market-district-3.png",
+            region: "city",
+            category: "market"
+        },
+        {
+            id: "market-district-4",
+            name: "Market District 4",
+            description: "The fourth market district.",
+            image: "market-district-4.png",
+            region: "city",
+            category: "market"
+        },
+        {
+            id: "nature-corner",
+            name: "Nature Corner",
+            description: "A peaceful natural garden area.",
+            image: "nature-corner.png",
+            region: "city",
+            category: "nature"
+        },
+        {
+            id: "residential-district-1",
+            name: "Residential District 1",
+            description: "The first residential district.",
+            image: "residential-district-1.png",
+            region: "city",
+            category: "residential"
+        },
+        {
+            id: "residential-district-2",
+            name: "Residential District 2",
+            description: "The second residential district.",
+            image: "residential-district-2.png",
+            region: "city",
+            category: "residential"
+        },
+        {
+            id: "residential-district-3",
+            name: "Residential District 3",
+            description: "The third residential district.",
+            image: "residential-district-3.png",
+            region: "city",
+            category: "residential"
+        },
+        {
+            id: "royal-training-grounds-exterior",
+            name: "Royal Training Grounds — Exterior",
+            description: "The exterior grounds of the Royal Training Centre.",
+            image: "royal-training-grounds-exterior.png",
+            region: "city",
+            category: "training"
+        },
+        {
+            id: "royal-training-grounds-interior",
+            name: "Royal Training Grounds — Interior",
+            description: "The interior of the Royal Training Centre.",
+            image: "royal-training-grounds-interior.png",
+            region: "city",
+            category: "training"
+        },
+        {
+            id: "town-overview",
+            name: "Town Overview",
+            description: "An overview of the town and its surrounding districts.",
+            image: "town-overview.png",
+            region: "city",
+            category: "overview"
+        },
+
+        // ==========================================
+        // MONSTER HUNTING FOREST — 8 BACKGROUNDS
+        // ==========================================
+
+        {
+            id: "monster-forest-adventurers-camp",
+            name: "Monster Forest — Adventurers Camp",
+            description: "An adventurers camp inside the Monster Forest.",
+            image: "monster-forest-adventurers-camp.png",
+            region: "forest",
+            category: "camp"
+        },
+        {
+            id: "monster-forest-dire-wolf-battle",
+            name: "Monster Forest — Dire Wolf Area",
+            description: "A forest area associated with dire wolves.",
+            image: "monster-forest-dire-wolf-battle.png",
+            region: "forest",
+            category: "monster-area"
+        },
+        {
+            id: "monster-forest-forest-bear-battle",
+            name: "Monster Forest — Forest Bear Area",
+            description: "A forest area associated with forest bears.",
+            image: "monster-forest-forest-bear-battle.png",
+            region: "forest",
+            category: "monster-area"
+        },
+        {
+            id: "monster-forest-giant-spider-battle",
+            name: "Monster Forest — Giant Spider Area",
+            description: "A forest area associated with giant spiders.",
+            image: "monster-forest-giant-spider-battle.png",
+            region: "forest",
+            category: "monster-area"
+        },
+        {
+            id: "monster-forest-hunters-outpost",
+            name: "Monster Forest — Hunters Outpost",
+            description: "An outpost used by hunters exploring the forest.",
+            image: "monster-forest-hunters-outpost.png",
+            region: "forest",
+            category: "outpost"
+        },
+        {
+            id: "monster-forest-main-entrance",
+            name: "Monster Forest — Main Entrance",
+            description: "The main entrance to the Monster Forest.",
+            image: "monster-forest-main-entrance.png",
+            region: "forest",
+            category: "entrance"
+        },
+        {
+            id: "monster-forest-mysterious-cave",
+            name: "Monster Forest — Mysterious Cave",
+            description: "A mysterious cave within the forest.",
+            image: "monster-forest-mysterious-cave.png",
+            region: "forest",
+            category: "cave"
+        },
+        {
+            id: "monster-forest-wyvern-encounter",
+            name: "Monster Forest — Wyvern Area",
+            description: "A forest area associated with a wyvern encounter.",
+            image: "monster-forest-wyvern-encounter.png",
+            region: "forest",
+            category: "monster-area"
+        },
+
+        // ==========================================
+        // DUNGEON — 21 BACKGROUNDS
+        // ==========================================
+
+        {
+            id: "dungeon-initial-cave-interior",
+            name: "Dungeon — Initial Cave",
+            description: "The initial cave interior leading into the dungeon.",
+            image: "dungeon-initial-cave-interior.png",
+            region: "dungeon",
+            category: "entrance"
+        },
+
+        {
+            id: "dungeon-level-01-rocky-ruins",
+            name: "Dungeon — Floor 1: Rocky Ruins",
+            description: "The first dungeon floor, containing rocky ruins.",
+            image: "dungeon-level-01-rocky-ruins.png",
+            region: "dungeon",
+            category: "floor",
+            floor: 1
+        },
+        {
+            id: "dungeon-level-01-boss-chamber",
+            name: "Dungeon — Floor 1 Boss Chamber",
+            description: "The boss chamber belonging to Floor 1.",
+            image: "dungeon-level-01-boss-chamber.png",
+            region: "dungeon",
+            category: "boss",
+            floor: 1,
+            pairedFloor: "dungeon-level-01-rocky-ruins"
+        },
+
+        {
+            id: "dungeon-level-02-underground-caverns",
+            name: "Dungeon — Floor 2: Underground Caverns",
+            description: "The second dungeon floor, containing underground caverns.",
+            image: "dungeon-level-02-underground-caverns.png",
+            region: "dungeon",
+            category: "floor",
+            floor: 2
+        },
+        {
+            id: "dungeon-level-02-boss-chamber",
+            name: "Dungeon — Floor 2 Boss Chamber",
+            description: "The boss chamber belonging to Floor 2.",
+            image: "dungeon-level-02-boss-chamber.png",
+            region: "dungeon",
+            category: "boss",
+            floor: 2,
+            pairedFloor: "dungeon-level-02-underground-caverns"
+        },
+
+        {
+            id: "dungeon-level-03-forgotten-catacombs",
+            name: "Dungeon — Floor 3: Forgotten Catacombs",
+            description: "The third dungeon floor, containing forgotten catacombs.",
+            image: "dungeon-level-03-forgotten-catacombs.png",
+            region: "dungeon",
+            category: "floor",
+            floor: 3
+        },
+        {
+            id: "dungeon-level-03-boss-chamber",
+            name: "Dungeon — Floor 3 Boss Chamber",
+            description: "The boss chamber belonging to Floor 3.",
+            image: "dungeon-level-03-boss-chamber.png",
+            region: "dungeon",
+            category: "boss",
+            floor: 3,
+            pairedFloor: "dungeon-level-03-forgotten-catacombs"
+        },
+
+        {
+            id: "dungeon-level-04-poisonous-mushroom-forest",
+            name: "Dungeon — Floor 4: Poisonous Mushroom Forest",
+            description: "The fourth dungeon floor, containing a poisonous mushroom forest.",
+            image: "dungeon-level-04-poisonous-mushroom-forest.png",
+            region: "dungeon",
+            category: "floor",
+            floor: 4
+        },
+        {
+            id: "dungeon-level-04-boss-chamber",
+            name: "Dungeon — Floor 4 Boss Chamber",
+            description: "The boss chamber belonging to Floor 4.",
+            image: "dungeon-level-04-boss-chamber.png",
+            region: "dungeon",
+            category: "boss",
+            floor: 4,
+            pairedFloor: "dungeon-level-04-poisonous-mushroom-forest"
+        },
+
+        {
+            id: "dungeon-level-05-crystal-caverns",
+            name: "Dungeon — Floor 5: Crystal Caverns",
+            description: "The fifth dungeon floor, containing crystal caverns.",
+            image: "dungeon-level-05-crystal-caverns.png",
+            region: "dungeon",
+            category: "floor",
+            floor: 5
+        },
+        {
+            id: "dungeon-level-05-boss-chamber",
+            name: "Dungeon — Floor 5 Boss Chamber",
+            description: "The boss chamber belonging to Floor 5.",
+            image: "dungeon-level-05-boss-chamber.png",
+            region: "dungeon",
+            category: "boss",
+            floor: 5,
+            pairedFloor: "dungeon-level-05-crystal-caverns"
+        },
+
+        {
+            id: "dungeon-level-06-underground-lava-chambers",
+            name: "Dungeon — Floor 6: Underground Lava Chambers",
+            description: "The sixth dungeon floor, containing underground lava chambers.",
+            image: "dungeon-level-06-underground-lava-chambers.png",
+            region: "dungeon",
+            category: "floor",
+            floor: 6
+        },
+        {
+            id: "dungeon-level-06-boss-chamber",
+            name: "Dungeon — Floor 6 Boss Chamber",
+            description: "The boss chamber belonging to Floor 6.",
+            image: "dungeon-level-06-boss-chamber.png",
+            region: "dungeon",
+            category: "boss",
+            floor: 6,
+            pairedFloor: "dungeon-level-06-underground-lava-chambers"
+        },
+
+        {
+            id: "dungeon-level-07-cursed-temple",
+            name: "Dungeon — Floor 7: Cursed Temple",
+            description: "The seventh dungeon floor, containing a cursed temple.",
+            image: "dungeon-level-07-cursed-temple.png",
+            region: "dungeon",
+            category: "floor",
+            floor: 7
+        },
+        {
+            id: "dungeon-level-07-boss-chamber",
+            name: "Dungeon — Floor 7 Boss Chamber",
+            description: "The boss chamber belonging to Floor 7.",
+            image: "dungeon-level-07-boss-chamber.png",
+            region: "dungeon",
+            category: "boss",
+            floor: 7,
+            pairedFloor: "dungeon-level-07-cursed-temple"
+        },
+
+        {
+            id: "dungeon-level-08-frozen-underground-fortress",
+            name: "Dungeon — Floor 8: Frozen Underground Fortress",
+            description: "The eighth dungeon floor, containing a frozen underground fortress.",
+            image: "dungeon-level-08-frozen-underground-fortress.png",
+            region: "dungeon",
+            category: "floor",
+            floor: 8
+        },
+        {
+            id: "dungeon-level-08-boss-chamber",
+            name: "Dungeon — Floor 8 Boss Chamber",
+            description: "The boss chamber belonging to Floor 8.",
+            image: "dungeon-level-08-boss-chamber.png",
+            region: "dungeon",
+            category: "boss",
+            floor: 8,
+            pairedFloor: "dungeon-level-08-frozen-underground-fortress"
+        },
+
+        {
+            id: "dungeon-level-09-abyssal-shadow-depths",
+            name: "Dungeon — Floor 9: Abyssal Shadow Depths",
+            description: "The ninth dungeon floor, containing abyssal shadow depths.",
+            image: "dungeon-level-09-abyssal-shadow-depths.png",
+            region: "dungeon",
+            category: "floor",
+            floor: 9
+        },
+        {
+            id: "dungeon-level-09-boss-chamber",
+            name: "Dungeon — Floor 9 Boss Chamber",
+            description: "The boss chamber belonging to Floor 9.",
+            image: "dungeon-level-09-boss-chamber.png",
+            region: "dungeon",
+            category: "boss",
+            floor: 9,
+            pairedFloor: "dungeon-level-09-abyssal-shadow-depths"
+        },
+
+        {
+            id: "dungeon-level-10-ancient-dragons-domain",
+            name: "Dungeon — Floor 10: Ancient Dragons Domain",
+            description: "The tenth dungeon floor, containing the ancient dragons domain.",
+            image: "dungeon-level-10-ancient-dragons-domain.png",
+            region: "dungeon",
+            category: "floor",
+            floor: 10
+        },
+        {
+            id: "dungeon-level-10-boss-chamber",
+            name: "Dungeon — Floor 10 Boss Chamber",
+            description: "The boss chamber belonging to Floor 10.",
+            image: "dungeon-level-10-boss-chamber.png",
+            region: "dungeon",
+            category: "boss",
+            floor: 10,
+            pairedFloor: "dungeon-level-10-ancient-dragons-domain"
+        }
+    ];
+
+    // ==========================================
+    // BUILD SCENE LOOKUP
+    // ==========================================
+
+    const sceneMap = new Map();
+
+    SCENES.forEach(function (scene) {
+        if (sceneMap.has(scene.id)) {
+            throw new Error(
+                "[AETHRA City Scenes] Duplicate scene ID: " + scene.id
+            );
+        }
+
+        sceneMap.set(scene.id, Object.freeze({
+            ...scene,
+            imagePath: IMAGE_PATH + scene.image
+        }));
+    });
+
+    function get(sceneId) {
+        return sceneMap.get(sceneId) || null;
+    }
+
+    function getAll() {
+        return Array.from(sceneMap.values());
+    }
+
+    function getByRegion(region) {
+        return getAll().filter(function (scene) {
+            return scene.region === region;
+        });
+    }
+
+    function getByCategory(category) {
+        return getAll().filter(function (scene) {
+            return scene.category === category;
+        });
+    }
+
+    function search(query) {
+        const term = String(query || "").trim().toLowerCase();
+
+        if (!term) {
+            return [];
+        }
+
+        return getAll().filter(function (scene) {
+            return (
+                scene.id.toLowerCase().includes(term) ||
+                scene.name.toLowerCase().includes(term) ||
+                scene.description.toLowerCase().includes(term) ||
+                scene.region.toLowerCase().includes(term) ||
+                scene.category.toLowerCase().includes(term)
+            );
+        });
+    }
+
+    function getDungeonFloor(floorNumber) {
+        const floor = Number(floorNumber);
+
+        if (!Number.isInteger(floor) || floor < 1 || floor > 10) {
+            return null;
+        }
+
+        const prefix = String(floor).padStart(2, "0");
+
+        const normalScene = get(
+            "dungeon-level-" + prefix + "-" +
+            [
+                "",
+                "rocky-ruins",
+                "underground-caverns",
+                "forgotten-catacombs",
+                "poisonous-mushroom-forest",
+                "crystal-caverns",
+                "underground-lava-chambers",
+                "cursed-temple",
+                "frozen-underground-fortress",
+                "abyssal-shadow-depths",
+                "ancient-dragons-domain"
+            ][floor]
+        );
+
+        const bossScene = get(
+            "dungeon-level-" + prefix + "-boss-chamber"
+        );
+
+        return Object.freeze({
+            floor: floor,
+            normal: normalScene,
+            boss: bossScene
+        });
+    }
+
+    // ==========================================
+    // PUBLIC API
+    // ==========================================
+
+    window.AETHRACityScenes = Object.freeze({
+        version: "1.0.0",
+
+        get: get,
+        getAll: getAll,
+        getByRegion: getByRegion,
+        getByCategory: getByCategory,
+        search: search,
+        getDungeonFloor: getDungeonFloor,
+
+        getCount: function () {
+            return sceneMap.size;
+        },
+
+        getRegions: function () {
+            return ["city", "forest", "dungeon"];
+        },
+
+        getImagePath: function (sceneId) {
+            const scene = get(sceneId);
+            return scene ? scene.imagePath : null;
+        }
+    });
+
+    console.info(
+        "[AETHRA City Scenes] Loaded " +
+        sceneMap.size +
+        " scenes.",
+        {
+            city: getByRegion("city").length,
+            forest: getByRegion("forest").length,
+            dungeon: getByRegion("dungeon").length
+        }
+    );
+
+})();
+
+
+

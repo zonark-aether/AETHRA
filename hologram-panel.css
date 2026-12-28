@@ -1,0 +1,992 @@
+
+/* =====================================================
+   AETHRA HOLOGRAM PANEL + DIMENSION PORTAL
+   Version 3.1 — Resized Dashboard
+===================================================== */
+
+:root {
+    --aethra-panel-bg: rgba(13, 11, 30, 0.94);
+    --aethra-panel-border: rgba(174, 116, 255, 0.25);
+    --aethra-panel-glow: rgba(147, 51, 234, 0.2);
+    --aethra-panel-text: #e9ddff;
+    --aethra-panel-muted: #a99abd;
+}
+
+/* =====================================================
+   1. MAIN DASHBOARD
+===================================================== */
+
+.dashboard.aethra-main-layout {
+    display: grid;
+
+    /* Slightly narrower character column, wider chat column */
+    grid-template-columns: minmax(450px, 0.90fr) minmax(0, 9fr);
+
+    align-items: stretch;
+    gap: 5px;
+
+    width: 100%;
+    max-width: 2000px;
+
+    height: 1100px;
+    min-height: 1100px;
+
+    margin: 10px auto 0;
+}
+
+/* =====================================================
+   2. LEFT COLUMN
+===================================================== */
+
+.aethra-left-column {
+    display: flex;
+    flex-direction: column;
+    gap: 50px;
+
+    width: 90%;
+
+    height: 1100px;
+    max-height: 1100px;
+
+    min-width: 0;
+    min-height: 0;
+
+    overflow: visible;
+}
+
+/* =====================================================
+   3. TELEPORTATION PORTAL AREA
+===================================================== */
+
+.aethra-portal-control-area {
+    position: relative;
+    isolation: isolate;
+
+    flex: 0 0 176px;
+
+    width: 100%;
+    height: 176px;
+    min-height: 176px;
+
+    overflow: visible;
+    z-index: 5;
+}
+
+/* Portal button */
+
+.aethra-portal-control-area > #moreBtn.aethra-teleport-portal {
+    position: relative;
+    isolation: isolate;
+
+    display: block;
+
+    width: 100%;
+    height: 176px;
+    min-height: 176px;
+    max-height: 176px;
+
+    margin: 0;
+    padding: 0;
+
+    overflow: visible;
+
+    appearance: none;
+    -webkit-appearance: none;
+
+    color: white;
+    background: transparent;
+
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
+
+    cursor: pointer;
+    transition: none;
+}
+
+.aethra-portal-control-area > #moreBtn.aethra-teleport-portal:hover {
+    background: transparent;
+    border: none;
+    box-shadow: none;
+    transform: none;
+}
+
+.aethra-portal-control-area > #moreBtn.aethra-teleport-portal:active {
+    background: transparent;
+    transform: none;
+}
+
+.aethra-portal-control-area > #moreBtn.aethra-teleport-portal:focus-visible {
+    outline: 2px solid #c4a5ff;
+    outline-offset: 3px;
+}
+
+/* =====================================================
+   4. OUTER ENERGY AURA
+===================================================== */
+
+.aethra-teleport-portal::before {
+    content: "";
+
+    position: absolute;
+    left: 50%;
+    top: 70px;
+
+    width: 150px;
+    height: 158px;
+
+    transform: translate(-50%, -50%);
+
+    border-radius: 50%;
+
+    background: radial-gradient(
+        ellipse,
+        rgba(147, 51, 234, 0.32) 0%,
+        rgba(91, 33, 182, 0.19) 45%,
+        transparent 75%
+    );
+
+    filter: blur(13px);
+
+    box-shadow:
+        0 0 24px rgba(147, 51, 234, 0.45),
+        0 0 50px rgba(91, 33, 182, 0.3);
+
+    animation: aethraPortalAura 3s ease-in-out infinite;
+
+    pointer-events: none;
+    z-index: 0;
+}
+
+.aethra-teleport-portal::after {
+    content: "";
+
+    position: absolute;
+    left: 50%;
+    top: 70px;
+
+    width: 126px;
+    height: 151px;
+
+    transform: translate(-50%, -50%);
+
+    border: 1px solid rgba(196, 165, 255, 0.65);
+    border-radius: 50%;
+
+    background: transparent;
+
+    box-shadow:
+        0 0 12px rgba(192, 132, 252, 0.7),
+        inset 0 0 14px rgba(147, 51, 234, 0.3);
+
+    pointer-events: none;
+    z-index: 1;
+}
+
+/* =====================================================
+   5. ROTATING PORTAL RINGS
+===================================================== */
+
+.aethra-teleport-portal .portal-ring {
+    position: absolute;
+    display: block;
+
+    left: 50%;
+    top: 70px;
+
+    width: 108px;
+    height: 140px;
+
+    margin: 0;
+    padding: 0;
+
+    border: 2px solid rgba(192, 132, 252, 0.95);
+    border-radius: 50%;
+
+    background: transparent;
+
+    transform: translate(-50%, -50%);
+
+    box-shadow:
+        0 0 9px rgba(192, 132, 252, 0.9),
+        0 0 20px rgba(147, 51, 234, 0.65),
+        inset 0 0 12px rgba(147, 51, 234, 0.3);
+
+    pointer-events: none;
+    z-index: 3;
+}
+
+.aethra-teleport-portal .portal-ring-one {
+    animation: aethraOuterRing 8s linear infinite;
+}
+
+.aethra-teleport-portal .portal-ring-two {
+    width: 91px;
+    height: 122px;
+
+    border-color: rgba(125, 211, 252, 0.95);
+
+    box-shadow:
+        0 0 10px rgba(56, 189, 248, 0.8),
+        0 0 20px rgba(147, 51, 234, 0.45),
+        inset 0 0 12px rgba(56, 189, 248, 0.3);
+
+    animation: aethraInnerRing 6s linear infinite;
+}
+
+/* =====================================================
+   6. COSMIC VORTEX
+===================================================== */
+
+.aethra-teleport-portal .portal-core {
+    position: absolute;
+    display: block;
+
+    left: 50%;
+    top: 70px;
+
+    width: 76px;
+    height: 112px;
+
+    transform: translate(-50%, -50%);
+
+    overflow: hidden;
+
+    border: none;
+    border-radius: 50%;
+
+    background: radial-gradient(
+        ellipse at center,
+        #03020b 0%,
+        #100727 30%,
+        #28104e 53%,
+        #7426bd 76%,
+        #c084fc 92%
+    );
+
+    box-shadow:
+        0 0 15px rgba(147, 51, 234, 0.95),
+        0 0 30px rgba(147, 51, 234, 0.7),
+        inset 0 0 18px rgba(196, 165, 255, 0.55);
+
+    animation: aethraCoreBrightness 3s ease-in-out infinite;
+
+    z-index: 2;
+}
+
+.aethra-teleport-portal .portal-core::before {
+    content: "";
+
+    position: absolute;
+    inset: 4px;
+
+    border-radius: 50%;
+
+    background: conic-gradient(
+        from 0deg,
+        transparent,
+        rgba(196, 181, 253, 0.95),
+        rgba(56, 189, 248, 0.65),
+        transparent 27%,
+        rgba(147, 51, 234, 0.98),
+        rgba(216, 180, 254, 0.85),
+        transparent 70%,
+        rgba(56, 189, 248, 0.75),
+        transparent
+    );
+
+    filter: blur(4px);
+
+    animation: aethraVortexSpin 5s linear infinite;
+}
+
+.aethra-teleport-portal .portal-core::after {
+    content: "";
+
+    position: absolute;
+    inset: 16px;
+
+    border-radius: 50%;
+
+    background: radial-gradient(
+        ellipse,
+        #02020b 0%,
+        #09051b 38%,
+        rgba(59, 23, 104, 0.95) 70%,
+        transparent 100%
+    );
+
+    box-shadow:
+        inset 0 0 16px rgba(147, 51, 234, 0.8),
+        0 0 10px rgba(192, 132, 252, 0.35);
+}
+
+/* =====================================================
+   7. FLOATING ENERGY PARTICLES
+===================================================== */
+
+.aethra-teleport-portal .portal-energy {
+    position: absolute;
+    inset: 0;
+
+    display: block;
+
+    pointer-events: none;
+    z-index: 4;
+}
+
+.aethra-teleport-portal .portal-energy::before,
+.aethra-teleport-portal .portal-energy::after {
+    content: "";
+
+    position: absolute;
+    left: 50%;
+    top: 70px;
+
+    width: 142px;
+    height: 142px;
+
+    transform: translate(-50%, -50%);
+
+    border-radius: 50%;
+
+    background:
+        radial-gradient(circle, #fff 0 1px, transparent 2px),
+        radial-gradient(circle, #c084fc 0 1.5px, transparent 2.5px),
+        radial-gradient(circle, #7dd3fc 0 1px, transparent 2px);
+
+    background-size:
+        29px 37px,
+        43px 31px,
+        37px 49px;
+
+    background-position:
+        4px 8px,
+        19px 12px,
+        7px 23px;
+
+    opacity: 0.8;
+
+    animation: aethraParticlesOne 8s linear infinite;
+}
+
+.aethra-teleport-portal .portal-energy::after {
+    opacity: 0.45;
+    animation: aethraParticlesTwo 11s linear infinite;
+}
+
+/* =====================================================
+   8. PORTAL TITLE
+===================================================== */
+
+.aethra-teleport-portal .portal-button-label {
+    position: absolute;
+    display: block;
+
+    left: 0;
+    right: 0;
+    bottom: 2px;
+
+    color: #eadcff;
+
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 1px;
+
+    line-height: 1.4;
+    text-align: center;
+    white-space: nowrap;
+
+    text-shadow:
+        0 0 6px #9333ea,
+        0 0 13px #9333ea,
+        0 0 20px rgba(192, 132, 252, 0.8);
+
+    background: transparent;
+    border: none;
+
+    pointer-events: none;
+    z-index: 6;
+}
+
+/* =====================================================
+   9. PORTAL HOVER EFFECT
+===================================================== */
+
+.aethra-teleport-portal:hover::before {
+    filter: blur(9px);
+
+    box-shadow:
+        0 0 32px rgba(192, 132, 252, 0.9),
+        0 0 65px rgba(147, 51, 234, 0.7);
+}
+
+.aethra-teleport-portal:hover .portal-core {
+    filter: brightness(1.3);
+
+    box-shadow:
+        0 0 20px rgba(192, 132, 252, 1),
+        0 0 40px rgba(147, 51, 234, 0.9);
+}
+
+/* =====================================================
+   10. PORTAL ANIMATIONS
+===================================================== */
+
+@keyframes aethraOuterRing {
+    from {
+        transform: translate(-50%, -50%) rotateY(28deg) rotateZ(0deg);
+    }
+
+    to {
+        transform: translate(-50%, -50%) rotateY(28deg) rotateZ(360deg);
+    }
+}
+
+@keyframes aethraInnerRing {
+    from {
+        transform: translate(-50%, -50%) rotateY(-32deg) rotateZ(360deg);
+    }
+
+    to {
+        transform: translate(-50%, -50%) rotateY(-32deg) rotateZ(0deg);
+    }
+}
+
+@keyframes aethraVortexSpin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+@keyframes aethraCoreBrightness {
+    50% {
+        filter: brightness(1.35);
+    }
+}
+
+@keyframes aethraPortalAura {
+    50% {
+        opacity: 0.65;
+        transform: translate(-50%, -50%) scale(1.12);
+    }
+}
+
+@keyframes aethraParticlesOne {
+    to {
+        transform: translate(-50%, -50%) rotate(360deg);
+    }
+}
+
+@keyframes aethraParticlesTwo {
+    to {
+        transform: translate(-50%, -50%) rotate(-360deg);
+    }
+}
+
+/* =====================================================
+   11. HOLOGRAM PANEL
+===================================================== */
+
+.aethra-hologram-panel {
+    position: relative;
+
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+
+    width: 100%;
+    height: 0;
+
+    min-width: 0;
+    min-height: 0;
+
+    padding: 16px;
+
+    overflow: hidden;
+
+    background:
+        radial-gradient(
+            ellipse at 50% 65%,
+            rgba(115, 47, 190, 0.14),
+            transparent 65%
+        ),
+        var(--aethra-panel-bg);
+
+    border: 1px solid var(--aethra-panel-border);
+    border-radius: 20px;
+
+    box-shadow:
+        0 0 25px var(--aethra-panel-glow),
+        inset 0 0 25px rgba(147, 51, 234, 0.04);
+
+    backdrop-filter: blur(16px);
+}
+
+/* Heading */
+
+.aethra-hologram-heading {
+    position: relative;
+    z-index: 2;
+
+    flex: 0 0 auto;
+
+    margin: 0 0 10px;
+
+    color: var(--aethra-panel-text);
+
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 1.7px;
+
+    line-height: 1.5;
+    text-align: center;
+    text-transform: uppercase;
+
+    text-shadow: 0 0 12px rgba(174, 116, 255, 0.55);
+}
+
+/* Hologram stage */
+
+.aethra-hologram-stage {
+    position: relative;
+    isolation: isolate;
+
+    flex: 1 1 auto;
+
+    width: 100%;
+
+    min-width: 0;
+    min-height: 0;
+
+    overflow: hidden;
+    border-radius: 14px;
+}
+
+/* Existing hologram engine */
+
+.aethra-hologram-stage #aethraHologram {
+    position: absolute !important;
+    inset: 0 !important;
+
+    width: 100% !important;
+    height: 90% !important;
+
+    min-height: 0 !important;
+    max-height: 100% !important;
+
+    margin: 0 !important;
+
+    overflow: hidden !important;
+    border-radius: 14px;
+}
+
+/* Character image */
+
+.aethra-hologram-stage
+#aethraHologram
+.hologram-character-image {
+    position: absolute;
+
+    inset: 0;
+
+    width: 100% !important;
+    height: 150% !important;
+
+    max-width: 100%;
+    max-height: 150%;
+
+    object-fit: contain;
+    object-position: center bottom;
+
+    transform: none;
+}
+
+/* Hologram messages */
+
+.aethra-hologram-stage
+#aethraHologram
+.hologram-status,
+.aethra-hologram-stage
+#aethraHologram
+.hologram-loading {
+    position: absolute;
+    z-index: 5;
+
+    left: 50%;
+    bottom: 12px;
+
+    max-width: 90%;
+
+    transform: translateX(-50%);
+
+    color: var(--aethra-panel-muted);
+    font-size: 11px;
+    text-align: center;
+}
+
+/* Platform */
+
+.aethra-hologram-stage
+#aethraHologram
+.hologram-platform-glow {
+    z-index: 1;
+    pointer-events: none;
+}
+
+/* =====================================================
+   12. CHAT PANEL + CHAT BOX
+===================================================== */
+
+.dashboard.aethra-main-layout > .chat-panel {
+    display: flex;
+    flex-direction: column;
+
+    width: 100%;
+
+    height: 950px;
+    max-height: 950px;
+
+    min-width: 0;
+    min-height: 0;
+
+    align-self: stretch;
+    overflow: hidden;
+}
+
+/* Chat messages use the additional panel height */
+
+.dashboard.aethra-main-layout
+.chat-panel
+.chat-box {
+    flex: 1 1 auto;
+
+    min-height: 0;
+    max-height: none;
+
+    overflow-x: hidden;
+    overflow-y: auto;
+}
+
+/* =====================================================
+   13. RESPONSIVE LAYOUT
+===================================================== */
+
+/* Tablet */
+
+@media (max-width: 900px) {
+
+    .dashboard.aethra-main-layout {
+        grid-template-columns:
+            minmax(210px, 0.8fr)
+            minmax(0, 1.2fr);
+
+        gap: 14px;
+
+        height: 700px;
+        min-height: 700px;
+    }
+
+    .aethra-left-column {
+        height: 700px;
+        max-height: 700px;
+    }
+
+    .dashboard.aethra-main-layout > .chat-panel {
+        height: 700px;
+        max-height: 700px;
+    }
+}
+
+/* Mobile */
+
+@media (max-width: 650px) {
+
+    .dashboard.aethra-main-layout {
+        grid-template-columns: minmax(0, 1fr);
+
+        height: auto;
+        min-height: 0;
+
+        gap: 16px;
+        margin-top: 16px;
+    }
+
+    .aethra-left-column {
+        height: 560px;
+        max-height: 560px;
+    }
+
+    .dashboard.aethra-main-layout > .chat-panel {
+        height: 650px;
+        max-height: 650px;
+    }
+}
+
+/* Small screens */
+
+@media (max-width: 400px) {
+
+    .aethra-left-column {
+        height: 510px;
+        max-height: 510px;
+    }
+
+    .aethra-hologram-panel {
+        padding: 12px;
+    }
+
+    .aethra-hologram-heading {
+        font-size: 10px;
+        letter-spacing: 1.2px;
+    }
+
+    .aethra-portal-control-area,
+    .aethra-teleport-portal {
+        height: 160px;
+        min-height: 160px;
+    }
+
+    .aethra-portal-control-area {
+        flex-basis: 160px;
+    }
+
+    .aethra-teleport-portal::before,
+    .aethra-teleport-portal::after {
+        top: 65px;
+    }
+
+    .aethra-teleport-portal .portal-ring,
+    .aethra-teleport-portal .portal-core,
+    .aethra-teleport-portal .portal-energy::before,
+    .aethra-teleport-portal .portal-energy::after {
+        top: 65px;
+    }
+
+    .aethra-teleport-portal .portal-button-label {
+        font-size: 9px;
+    }
+
+    .dashboard.aethra-main-layout > .chat-panel {
+        height: 610px;
+        max-height: 610px;
+    }
+}
+
+/* =====================================================
+   14. REDUCED MOTION ACCESSIBILITY
+===================================================== */
+
+@media (prefers-reduced-motion: reduce) {
+
+    .aethra-teleport-portal::before,
+    .aethra-teleport-portal .portal-ring,
+    .aethra-teleport-portal .portal-core,
+    .aethra-teleport-portal .portal-core::before,
+    .aethra-teleport-portal .portal-energy::before,
+    .aethra-teleport-portal .portal-energy::after {
+        animation: none !important;
+    }
+}
+
+
+
+
+/* =========================================================
+   AETHRA HOLOGRAM PANEL — LAYOUT & THEME INTEGRATION
+   Final override — preserves Journey Portal design
+========================================================= */
+
+/* 1. MAIN DASHBOARD */
+.dashboard.aethra-main-layout {
+    display: grid !important;
+    grid-template-columns: minmax(260px, 34fr) minmax(0, 66fr) !important;
+    align-items: stretch !important;
+    gap: 18px !important;
+
+    width: 100% !important;
+    max-width: 2000px !important;
+
+    height: 700px !important;
+    min-height: 700px !important;
+
+    margin: 20px auto 0 !important;
+}
+
+/* 2. LEFT COLUMN */
+.dashboard.aethra-main-layout > .aethra-left-column {
+    width: 100% !important;
+    height: 100% !important;
+    min-width: 0 !important;
+    min-height: 0 !important;
+
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 0 !important;
+
+    overflow: hidden !important;
+}
+
+/* 3. HOLOGRAM PANEL */
+.aethra-hologram-panel {
+    flex: 1 1 auto !important;
+
+    width: 100% !important;
+    height: 100% !important;
+    min-height: 0 !important;
+    min-width: 0 !important;
+
+    display: flex !important;
+    flex-direction: column !important;
+
+    box-sizing: border-box !important;
+
+    background: var(--aethra-panel-bg, rgba(13, 11, 30, 0.94)) !important;
+    border: 1px solid var(--aethra-panel-border, rgba(174, 116, 255, 0.25)) !important;
+
+    box-shadow:
+        var(--aethra-panel-shadow,
+        0 8px 35px rgba(147, 51, 234, 0.15)) !important;
+
+    color: var(--aethra-text, #e9ddff) !important;
+
+    backdrop-filter: blur(24px) saturate(150%);
+    -webkit-backdrop-filter: blur(24px) saturate(150%);
+
+    border-radius: 20px;
+    overflow: hidden;
+}
+
+/* 4. HOLOGRAM HEADING */
+.aethra-hologram-heading {
+    flex: 0 0 auto !important;
+    color: var(--aethra-primary-light, #c49aff) !important;
+}
+
+/* 5. HOLOGRAM STAGE */
+.aethra-hologram-stage {
+    flex: 1 1 auto !important;
+
+    width: 100% !important;
+    height: 0 !important;
+    min-height: 0 !important;
+
+    position: relative !important;
+    overflow: hidden !important;
+}
+
+/* 6. CHARACTER DISPLAY */
+#aethraHologram {
+    width: 100% !important;
+    height: 100% !important;
+    min-height: 0 !important;
+
+    position: relative !important;
+    overflow: hidden !important;
+}
+
+/* Keep the character properly fitted inside the hologram */
+#aethraHologram img {
+    max-width: 100%;
+    max-height: 60%;
+    height: 60%;
+    object-fit: contain;
+    object-position: center bottom;
+}
+
+/* 7. CHAT PANEL — MATCH HOLOGRAM HEIGHT */
+.dashboard.aethra-main-layout > .chat-panel {
+    width: 100% !important;
+    height: 100% !important;
+    min-height: 0 !important;
+    min-width: 0 !important;
+
+    box-sizing: border-box !important;
+}
+
+/* 8. THEME COLOR CONNECTION */
+
+/* Classic — Purple */
+body[data-aethra-theme="classic"] {
+    --aethra-panel-bg: rgba(13, 11, 30, 0.94);
+    --aethra-panel-border: rgba(174, 116, 255, 0.30);
+    --aethra-panel-shadow: 0 8px 35px rgba(147, 51, 234, 0.18);
+}
+
+/* Ocean — Blue */
+body[data-aethra-theme="ocean"] {
+    --aethra-panel-bg: rgba(5, 29, 53, 0.88);
+    --aethra-panel-border: rgba(40, 160, 255, 0.35);
+    --aethra-panel-shadow: 0 8px 35px rgba(0, 120, 255, 0.18);
+}
+
+/* Ice — Silver / Light Blue */
+body[data-aethra-theme="ice"] {
+    --aethra-panel-bg: rgba(220, 239, 250, 0.88);
+    --aethra-panel-border: rgba(100, 175, 215, 0.45);
+    --aethra-panel-shadow: 0 8px 35px rgba(100, 175, 215, 0.18);
+}
+
+/* Neon — Violet / Electric Blue */
+body[data-aethra-theme="neon"] {
+    --aethra-panel-bg: rgba(18, 10, 43, 0.92);
+    --aethra-panel-border: rgba(120, 100, 255, 0.42);
+    --aethra-panel-shadow: 0 8px 35px rgba(90, 70, 255, 0.22);
+}
+
+/* Cosmic — Cybernetic Blue */
+body[data-aethra-theme="cosmic"] {
+    --aethra-panel-bg: rgba(7, 34, 60, 0.72);
+    --aethra-panel-border: rgba(0, 195, 255, 0.35);
+    --aethra-panel-shadow:
+        0 8px 35px rgba(0, 130, 255, 0.16),
+        inset 0 1px 0 rgba(160, 235, 255, 0.09);
+}
+
+/* 9. HOLOGRAM TEXT FOLLOWS THEME */
+.aethra-hologram-panel h2,
+.aethra-hologram-panel h3 {
+    color: var(--aethra-primary-light, #c49aff);
+}
+
+/* 10. TABLET */
+@media (max-width: 900px) {
+    .dashboard.aethra-main-layout {
+        grid-template-columns: minmax(220px, 34fr) minmax(0, 66fr) !important;
+        height: 750px !important;
+        min-height: 750px !important;
+        gap: 12px !important;
+    }
+}
+
+/* 11. MOBILE */
+@media (max-width: 650px) {
+    .dashboard.aethra-main-layout {
+        grid-template-columns: minmax(0, 1fr) !important;
+        height: auto !important;
+        min-height: 0 !important;
+    }
+
+    .dashboard.aethra-main-layout > .aethra-left-column {
+        height: 560px !important;
+        min-height: 560px !important;
+    }
+
+    .dashboard.aethra-main-layout > .chat-panel {
+        height: 650px !important;
+        min-height: 650px !important;
+    }
+}
+
+/* 12. SMALL MOBILE */
+@media (max-width: 400px) {
+    .dashboard.aethra-main-layout > .aethra-left-column {
+        height: 510px !important;
+        min-height: 510px !important;
+    }
+
+    .dashboard.aethra-main-layout > .chat-panel {
+        height: 610px !important;
+        min-height: 610px !important;
+    }
+}

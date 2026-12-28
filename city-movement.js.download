@@ -1,0 +1,310 @@
+
+"use strict";
+
+(() => {
+    if (window.AETHRACityMovement) return;
+
+    // ================================================
+    // AETHRA FANTASY WORLD — CITY MOVEMENT ENGINE
+    // ================================================
+
+    const VERSION = "1.0.0";
+
+    const state = {
+        initialized: false,
+        enabled: false,
+
+        position: {
+            x: 0,
+            z: 0
+        },
+
+        keys: {
+            forward: false,
+            backward: false,
+            left: false,
+            right: false
+        },
+
+        speed: 5,
+        worldWidth: 100,
+        worldDepth: 100
+    };
+
+    const listeners = new Map();
+
+    // ================================================
+    // EVENTS
+    // ================================================
+
+    function emit(name, detail = {}) {
+        const callbacks = listeners.get(name);
+
+        if (callbacks) {
+            callbacks.forEach(callback => {
+                try {
+                    callback(detail);
+                } catch (error) {
+                    console.error(
+                        "[AETHRA City Movement] Event error:",
+                        error
+                    );
+                }
+            });
+        }
+
+        window.dispatchEvent(
+            new CustomEvent("aethraCityMovement:" + name, {
+                detail
+            })
+        );
+    }
+
+    function on(name, callback) {
+        if (typeof callback !== "function") {
+            return () => {};
+        }
+
+        if (!listeners.has(name)) {
+            listeners.set(name, new Set());
+        }
+
+        listeners.get(name).add(callback);
+
+        return () => listeners.get(name)?.delete(callback);
+    }
+
+    // ================================================
+    // INITIALIZATION
+    // ================================================
+
+    function initialize(options = {}) {
+        state.worldWidth = Number(options.width) || 100;
+        state.worldDepth = Number(options.depth) || 100;
+        state.speed = Number(options.speed) || 5;
+
+        state.position = {
+            x: 0,
+            z: 0
+        };
+
+        state.keys = {
+            forward: false,
+            backward: false,
+            left: false,
+            right: false
+        };
+
+        state.initialized = true;
+        state.enabled = false;
+
+        emit("ready", {
+            position: getPlayerState()
+        });
+
+        console.info(
+            "[AETHRA] City Movement Engine V" + VERSION + " initialized."
+        );
+
+        return true;
+    }
+
+    // ================================================
+    // PLAYER POSITION
+    // ================================================
+
+    function getPlayerState() {
+        return {
+            x: state.position.x,
+            z: state.position.z
+        };
+    }
+
+    function setPlayerPosition(x, z) {
+        if (!Number.isFinite(x) || !Number.isFinite(z)) {
+            return false;
+        }
+
+        state.position.x = clamp(
+            x,
+            -state.worldWidth / 2,
+            state.worldWidth / 2
+        );
+
+        state.position.z = clamp(
+            z,
+            -state.worldDepth / 2,
+            state.worldDepth / 2
+        );
+
+        emit("positionChanged", {
+            position: getPlayerState()
+        });
+
+        return true;
+    }
+
+    function clamp(value, minimum, maximum) {
+        return Math.max(minimum, Math.min(maximum, value));
+    }
+
+    // ================================================
+    // MOVEMENT INPUT
+    // ================================================
+
+    function setKey(direction, pressed) {
+        if (!Object.prototype.hasOwnProperty.call(
+            state.keys,
+            direction
+        )) {
+            return false;
+        }
+
+        state.keys[direction] = Boolean(pressed);
+        return true;
+    }
+
+    function releaseAll() {
+        Object.keys(state.keys).forEach(key => {
+            state.keys[key] = false;
+        });
+    }
+
+    function setMovementEnabled(enabled) {
+        state.enabled = Boolean(enabled);
+
+        if (!state.enabled) {
+            releaseAll();
+        }
+
+        emit("movementEnabledChanged", {
+            enabled: state.enabled
+        });
+    }
+
+    function isMovementEnabled() {
+        return state.enabled;
+    }
+
+    // ================================================
+    // MOVEMENT UPDATE
+    // ================================================
+
+    function update(deltaTime) {
+        if (
+            !state.initialized ||
+            !state.enabled ||
+            !Number.isFinite(deltaTime) ||
+            deltaTime <= 0
+        ) {
+            return;
+        }
+
+        let horizontal = 0;
+        let vertical = 0;
+
+        if (state.keys.left) horizontal -= 1;
+        if (state.keys.right) horizontal += 1;
+
+        if (state.keys.forward) vertical -= 1;
+        if (state.keys.backward) vertical += 1;
+
+        if (horizontal === 0 && vertical === 0) {
+            return;
+        }
+
+        // Prevent diagonal movement from being faster.
+        const magnitude = Math.hypot(horizontal, vertical);
+
+        horizontal /= magnitude;
+        vertical /= magnitude;
+
+        const distance = state.speed * deltaTime;
+
+        const oldX = state.position.x;
+        const oldZ = state.position.z;
+
+        state.position.x = clamp(
+            oldX + horizontal * distance,
+            -state.worldWidth / 2,
+            state.worldWidth / 2
+        );
+
+        state.position.z = clamp(
+            oldZ + vertical * distance,
+            -state.worldDepth / 2,
+            state.worldDepth / 2
+        );
+
+        if (
+            oldX !== state.position.x ||
+            oldZ !== state.position.z
+        ) {
+            emit("positionChanged", {
+                position: getPlayerState()
+            });
+        }
+    }
+
+    // ================================================
+    // SCENE TRANSITION SUPPORT
+    // ================================================
+
+    function resetPosition(x = 0, z = 0) {
+        releaseAll();
+
+        return setPlayerPosition(x, z);
+    }
+
+    function setWorldBounds(width, depth) {
+        if (
+            !Number.isFinite(width) ||
+            !Number.isFinite(depth) ||
+            width <= 0 ||
+            depth <= 0
+        ) {
+            return false;
+        }
+
+        state.worldWidth = width;
+        state.worldDepth = depth;
+
+        setPlayerPosition(
+            state.position.x,
+            state.position.z
+        );
+
+        return true;
+    }
+
+    // ================================================
+    // PUBLIC API
+    // ================================================
+
+    window.AETHRACityMovement = Object.freeze({
+        version: VERSION,
+
+        initialize,
+        on,
+
+        update,
+
+        setKey,
+        releaseAll,
+
+        getPlayerState,
+        setPlayerPosition,
+
+        resetPosition,
+        setWorldBounds,
+
+        setMovementEnabled,
+        isMovementEnabled
+    });
+
+    console.info(
+        "[AETHRA] City Movement Engine V" + VERSION + " loaded."
+    );
+
+})();
+

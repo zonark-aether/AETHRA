@@ -1,0 +1,1275 @@
+
+/* =========================================================
+   AETHRA CHARACTER SELECTION SYSTEM
+   Version 3.1 — Animated Character Portal
+   Full-body previews / roster / character information
+========================================================= */
+
+:root {
+    --character-purple: #b68aff;
+    --character-purple-light: #d7baff;
+    --character-purple-glow: rgba(147, 51, 234, 0.28);
+    --character-cyan: #83e8ff;
+    --character-background: #100d1c;
+    --character-card: rgba(35, 25, 53, 0.92);
+    --character-border: rgba(180, 130, 255, 0.24);
+    --character-text: #eee8ff;
+    --character-muted: #bdb0d0;
+}
+
+/* =========================================================
+   1. CHARACTER AVATAR DIMENSION — PORTAL LAUNCHER
+========================================================= */
+
+.aethra-character-portal-area {
+    position: relative;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    width: 100%;
+    padding: 20px 12px 28px;
+    isolation: isolate;
+}
+
+.aethra-character-launcher {
+    position: relative;
+    isolation: isolate;
+    display: grid;
+    place-items: center;
+    width: min(340px, 90%);
+    min-height: 94px;
+    padding: 20px 24px;
+    overflow: hidden;
+
+    border: 1px solid rgba(190, 145, 255, .48);
+    border-radius: 18px;
+
+    background:
+        radial-gradient(ellipse at center,
+            rgba(116, 53, 190, .24),
+            rgba(17, 12, 31, .96) 72%);
+
+    color: #eadcff;
+    cursor: pointer;
+
+    box-shadow:
+        0 0 18px rgba(147, 51, 234, .22),
+        inset 0 0 22px rgba(147, 51, 234, .12);
+
+    transition:
+        transform .25s ease,
+        border-color .25s ease,
+        box-shadow .25s ease;
+}
+
+.aethra-character-launcher:hover {
+    transform: translateY(-3px);
+    border-color: rgba(211, 174, 255, .85);
+
+    box-shadow:
+        0 0 30px rgba(147, 51, 234, .42),
+        inset 0 0 28px rgba(147, 51, 234, .2);
+}
+
+.aethra-character-launcher:active {
+    transform: scale(.98);
+}
+
+.aethra-character-portal-ring {
+    position: absolute;
+    inset: 9px 18%;
+    border: 1px solid rgba(190, 145, 255, .38);
+    border-radius: 50%;
+    pointer-events: none;
+    animation: aethraCharacterPortalRotate 9s linear infinite;
+}
+
+.aethra-character-portal-ring.ring-two {
+    inset: 17px 25%;
+    border-color: rgba(131, 232, 255, .3);
+    animation-duration: 6s;
+    animation-direction: reverse;
+}
+
+.aethra-character-portal-core {
+    position: absolute;
+    width: 75px;
+    height: 75px;
+    border-radius: 50%;
+    background: radial-gradient(
+        circle,
+        rgba(210, 174, 255, .26),
+        rgba(147, 51, 234, .08) 48%,
+        transparent 72%
+    );
+    filter: blur(5px);
+    pointer-events: none;
+    animation: aethraCharacterPortalPulse 2.8s ease-in-out infinite;
+}
+
+.aethra-character-portal-energy {
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    background: linear-gradient(
+        110deg,
+        transparent 20%,
+        rgba(210, 174, 255, .12) 48%,
+        transparent 75%
+    );
+    transform: translateX(-110%);
+    animation: aethraCharacterPortalSweep 4s ease-in-out infinite;
+}
+
+.aethra-character-portal-label {
+    position: relative;
+    z-index: 2;
+    max-width: 100%;
+    color: #f0e2ff;
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: 1.5px;
+    line-height: 1.5;
+    text-align: center;
+    text-shadow: 0 0 12px rgba(190, 145, 255, .75);
+}
+
+@keyframes aethraCharacterPortalRotate {
+    from { transform: rotate(0deg); }
+    to { transform: rotate(360deg); }
+}
+
+@keyframes aethraCharacterPortalPulse {
+    0%, 100% { transform: scale(.82); opacity: .55; }
+    50% { transform: scale(1.18); opacity: 1; }
+}
+
+@keyframes aethraCharacterPortalSweep {
+    0%, 15% { transform: translateX(-110%); }
+    65%, 100% { transform: translateX(110%); }
+}
+
+.aethra-character-launcher:focus-visible {
+    outline: 2px solid var(--character-cyan);
+    outline-offset: 4px;
+}
+
+@media (max-width: 650px) {
+    .aethra-character-portal-area {
+        padding: 14px 8px 22px;
+    }
+
+    .aethra-character-launcher {
+        min-height: 82px;
+        width: min(320px, 94%);
+    }
+
+    .aethra-character-portal-label {
+        font-size: 11px;
+        letter-spacing: 1px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .aethra-character-launcher,
+    .aethra-character-portal-ring,
+    .aethra-character-portal-core,
+    .aethra-character-portal-energy {
+        animation: none !important;
+        transition: none !important;
+    }
+}
+
+/* =========================================================
+   2. CHARACTER SELECTION OVERLAY
+========================================================= */
+
+.aethra-character-modal {
+    position: fixed;
+    inset: 0;
+    z-index: 10000;
+
+    display: grid;
+    place-items: center;
+
+    padding: 20px;
+
+    background: rgba(3, 2, 12, .88);
+
+    backdrop-filter: blur(15px);
+    -webkit-backdrop-filter: blur(15px);
+}
+
+.aethra-character-modal[hidden] {
+    display: none !important;
+}
+
+/* =========================================================
+   3. MAIN CHARACTER WINDOW
+========================================================= */
+
+.aethra-character-window {
+    position: relative;
+
+    display: flex;
+    flex-direction: column;
+
+    width: min(1400px, 96vw);
+    height: min(900px, 92vh);
+
+    max-width: 96vw;
+    max-height: 92vh;
+
+    min-height: 0;
+
+    padding: 22px;
+
+    overflow: hidden;
+
+    border: 1px solid rgba(180, 130, 255, .35);
+    border-radius: 22px;
+
+    background:
+        radial-gradient(
+            ellipse at 75% 40%,
+            rgba(104, 50, 160, .12),
+            transparent 55%
+        ),
+        #100d1c;
+
+    color: var(--character-text);
+
+    box-shadow:
+        0 0 45px rgba(130, 65, 220, .25),
+        inset 0 0 35px rgba(147, 51, 234, .035);
+}
+
+/* =========================================================
+   4. WINDOW HEADER
+========================================================= */
+
+.aethra-character-header {
+    flex: 0 0 auto;
+
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+
+    gap: 15px;
+
+    margin-bottom: 18px;
+    padding-bottom: 14px;
+
+    border-bottom:
+        1px solid rgba(255, 255, 255, .08);
+}
+
+.aethra-character-header h2 {
+    margin: 0;
+
+    color: var(--character-purple-light);
+
+    font-size: 23px;
+    font-weight: 800;
+    letter-spacing: .4px;
+
+    text-shadow:
+        0 0 14px rgba(147, 51, 234, .35);
+}
+
+.aethra-character-close {
+    display: grid;
+    place-items: center;
+
+    width: 40px;
+    height: 40px;
+
+    flex: 0 0 auto;
+
+    border: 1px solid rgba(255, 255, 255, .12);
+    border-radius: 10px;
+
+    background: rgba(255, 255, 255, .04);
+
+    color: white;
+
+    font-size: 25px;
+
+    cursor: pointer;
+
+    transition: .2s ease;
+}
+
+.aethra-character-close:hover {
+    color: white;
+
+    border-color: rgba(196, 165, 255, .7);
+
+    background: rgba(147, 51, 234, .2);
+}
+
+/* =========================================================
+   5. MAIN CHARACTER SELECTION LAYOUT
+
+   Left side: Character roster
+   Right side: Large character preview
+========================================================= */
+
+.aethra-character-content {
+    display: grid;
+
+    grid-template-columns:
+        minmax(0, 1.2fr)
+        minmax(330px, .85fr);
+
+    align-items: stretch;
+
+    gap: 20px;
+
+    flex: 1 1 auto;
+
+    min-height: 0;
+
+    overflow: hidden;
+}
+
+/* =========================================================
+   6. CHARACTER ROSTER
+========================================================= */
+
+.aethra-character-grid {
+    display: grid;
+
+    grid-template-columns:
+        repeat(3, minmax(0, 1fr));
+
+    align-content: start;
+    align-items: start;
+
+    gap: 13px;
+
+    min-width: 0;
+    min-height: 0;
+
+    padding: 2px 9px 12px 2px;
+
+    overflow-x: hidden;
+    overflow-y: auto;
+
+    scrollbar-width: thin;
+
+    scrollbar-color:
+        rgba(174, 116, 255, .55)
+        rgba(255, 255, 255, .04);
+}
+
+/* Scrollbar */
+
+.aethra-character-grid::-webkit-scrollbar {
+    width: 6px;
+}
+
+.aethra-character-grid::-webkit-scrollbar-track {
+    background: rgba(255, 255, 255, .035);
+    border-radius: 10px;
+}
+
+.aethra-character-grid::-webkit-scrollbar-thumb {
+    background: rgba(174, 116, 255, .55);
+    border-radius: 10px;
+}
+
+/* =========================================================
+   7. CHARACTER CARDS
+========================================================= */
+
+.aethra-character-card {
+    position: relative;
+
+    display: flex;
+    flex-direction: column;
+
+    min-width: 0;
+
+    padding: 9px;
+
+    overflow: hidden;
+
+    border: 1px solid var(--character-border);
+    border-radius: 13px;
+
+    background: var(--character-card);
+
+    color: var(--character-text);
+
+    text-align: left;
+
+    cursor: pointer;
+
+    transition:
+        border-color .2s ease,
+        background .2s ease,
+        box-shadow .2s ease,
+        transform .2s ease;
+}
+
+.aethra-character-card:hover {
+    border-color: rgba(190, 145, 255, .7);
+    background: rgba(63, 39, 91, .9);
+    transform: translateY(-2px);
+}
+
+.aethra-character-card.selected {
+    border: 1.5px solid var(--character-purple);
+
+    background:
+        linear-gradient(
+            145deg,
+            rgba(95, 49, 142, .58),
+            rgba(35, 25, 53, .96)
+        );
+
+    box-shadow:
+        0 0 15px rgba(147, 51, 234, .24),
+        inset 0 0 12px rgba(147, 51, 234, .09);
+}
+
+.aethra-character-card.selected::after {
+    content: "✓";
+
+    position: absolute;
+
+    top: 8px;
+    right: 8px;
+
+    display: grid;
+    place-items: center;
+
+    width: 23px;
+    height: 23px;
+
+    border-radius: 50%;
+
+    background: #a970f5;
+
+    color: white;
+
+    font-size: 13px;
+    font-weight: 800;
+
+    box-shadow:
+        0 0 12px rgba(147, 51, 234, .65);
+}
+
+/* =========================================================
+   8. CHARACTER PORTRAITS
+
+   IMPORTANT:
+   object-fit: contain prevents character cropping.
+========================================================= */
+
+.aethra-card-avatar,
+.aethra-character-image {
+    position: relative;
+
+    display: grid;
+    place-items: center;
+
+    width: 100%;
+
+    height: 145px;
+    min-height: 145px;
+
+    overflow: hidden;
+
+    border-radius: 9px;
+
+    background:
+        radial-gradient(
+            ellipse at center,
+            rgba(114, 61, 159, .28),
+            rgba(17, 13, 29, .98) 78%
+        );
+}
+
+/* All card character images */
+
+.aethra-card-avatar img,
+.aethra-character-image img {
+    display: block;
+
+    width: 100%;
+    height: 100%;
+
+    object-fit: contain !important;
+    object-position: center bottom !important;
+
+    padding: 3px;
+
+    background: transparent;
+}
+
+/* Old home/card image class compatibility */
+
+.aethra-character-info h3 {
+    margin: 10px 0 4px;
+    font-size: 15px;
+}
+
+.aethra-character-info p {
+    margin: 0;
+
+    color: var(--character-muted);
+    font-size: 12px;
+}
+
+/* =========================================================
+   9. CHARACTER CARD INFORMATION
+========================================================= */
+
+.aethra-card-info {
+    min-width: 0;
+    padding-top: 8px;
+}
+
+.aethra-card-info h3 {
+    margin: 0 0 4px;
+
+    color: #eee8ff;
+
+    font-size: 14px;
+    font-weight: 750;
+
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.aethra-card-info p {
+    margin: 0;
+
+    color: var(--character-muted);
+
+    font-size: 11px;
+    line-height: 1.4;
+}
+
+.aethra-card-selected,
+.aethra-character-selected {
+    display: none;
+
+    margin-top: 8px;
+
+    color: var(--character-purple-light);
+
+    font-size: 11px;
+    font-weight: 700;
+}
+
+.aethra-character-card.selected .aethra-card-selected,
+.aethra-character-card.selected .aethra-character-selected {
+    display: block;
+}
+
+/* =========================================================
+   10. LARGE CHARACTER PREVIEW PANEL
+========================================================= */
+
+.aethra-character-profile {
+    position: relative;
+
+    display: flex;
+    flex-direction: column;
+
+    min-width: 0;
+    min-height: 0;
+
+    padding: 15px;
+
+    overflow-x: hidden;
+    overflow-y: auto;
+
+    border: 1px solid rgba(180, 130, 255, .25);
+    border-radius: 16px;
+
+    background:
+        radial-gradient(
+            ellipse at 50% 30%,
+            rgba(116, 57, 174, .18),
+            transparent 70%
+        ),
+        rgba(26, 19, 39, .94);
+
+    scrollbar-width: thin;
+
+    scrollbar-color:
+        rgba(174, 116, 255, .5)
+        transparent;
+}
+
+/* =========================================================
+   11. FULL-BODY CHARACTER PREVIEW
+========================================================= */
+
+.aethra-profile-avatar {
+    position: relative;
+
+    display: grid;
+    place-items: center;
+
+    flex: 0 0 auto;
+
+    width: 100%;
+
+    height: clamp(310px, 49vh, 480px);
+    min-height: 290px;
+
+    overflow: hidden;
+
+    border: 1px solid rgba(190, 145, 255, .18);
+    border-radius: 13px;
+
+    background:
+        radial-gradient(
+            ellipse at 50% 45%,
+            rgba(138, 79, 190, .28),
+            rgba(34, 21, 52, .5) 48%,
+            rgba(14, 10, 24, .98) 85%
+        );
+
+    box-shadow:
+        inset 0 0 22px rgba(147, 51, 234, .1);
+}
+
+/* Selected character image */
+
+.aethra-profile-avatar img {
+    display: block;
+
+    width: 100%;
+    height: 100%;
+
+    object-fit: contain !important;
+    object-position: center bottom !important;
+
+    padding: 5px;
+
+    background: transparent;
+
+    filter:
+        drop-shadow(0 0 12px rgba(147, 51, 234, .2));
+
+    transition:
+        opacity .25s ease,
+        filter .25s ease;
+}
+
+/* =========================================================
+   12. IMAGE FALLBACK
+========================================================= */
+
+.aethra-avatar-fallback,
+.aethra-character-placeholder {
+    position: absolute;
+    inset: 0;
+
+    display: none;
+    place-items: center;
+
+    color: #d7baff;
+
+    font-size: 42px;
+    font-weight: 700;
+
+    pointer-events: none;
+}
+
+.aethra-card-avatar.no-image .aethra-avatar-fallback,
+.aethra-profile-avatar.no-image .aethra-avatar-fallback,
+.aethra-home-avatar.no-image .aethra-avatar-fallback {
+    display: grid;
+}
+
+/* =========================================================
+   13. CHARACTER INFORMATION
+========================================================= */
+
+.aethra-character-profile h3 {
+    margin: 14px 0 5px;
+
+    color: var(--character-purple-light);
+
+    font-size: 20px;
+    font-weight: 800;
+}
+
+.aethra-profile-role {
+    margin: 0 0 8px;
+
+    color: #d2b5ff;
+
+    font-size: 13px;
+    font-weight: 650;
+}
+
+.aethra-profile-note {
+    margin: 0 0 13px;
+
+    color: var(--character-muted);
+
+    font-size: 12px;
+    line-height: 1.6;
+}
+
+/* =========================================================
+   14. CHARACTER DETAILS
+========================================================= */
+
+.aethra-profile-detail {
+    display: flex;
+    flex-direction: column;
+
+    gap: 5px;
+
+    padding: 10px 0;
+
+    border-top:
+        1px solid rgba(255, 255, 255, .08);
+
+    font-size: 12px;
+}
+
+.aethra-profile-detail strong {
+    color: var(--character-purple-light);
+
+    font-size: 12px;
+    font-weight: 750;
+}
+
+.aethra-profile-detail span {
+    color: #eee8ff;
+    line-height: 1.5;
+}
+
+/* =========================================================
+   15. HOME CHARACTER
+========================================================= */
+
+.aethra-home-character {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+
+    gap: 8px;
+
+    margin-bottom: 12px;
+}
+
+.aethra-home-avatar {
+    position: relative;
+
+    display: grid;
+    place-items: center;
+
+    width: 200px;
+    height: 300px;
+
+    overflow: hidden;
+
+    border: 1px solid rgba(190, 145, 255, .45);
+    border-radius: 16px;
+
+    background:
+        linear-gradient(145deg, #392052, #151020);
+
+    box-shadow:
+        0 0 22px rgba(147, 51, 234, .2);
+}
+
+.aethra-home-avatar img {
+    width: 100%;
+    height: 100%;
+
+    object-fit: contain !important;
+    object-position: center bottom !important;
+}
+
+.aethra-home-name {
+    color: #e2caff;
+    font-weight: 700;
+}
+
+.aethra-home-role {
+    color: #bbaaca;
+    font-size: 12px;
+}
+
+/* =========================================================
+   16. RESPONSIVE — TABLETS
+========================================================= */
+
+@media (max-width: 900px) {
+
+    .aethra-character-window {
+        width: 96vw;
+        height: 92vh;
+        padding: 17px;
+    }
+
+    .aethra-character-content {
+        grid-template-columns:
+            minmax(0, 1fr)
+            minmax(270px, .85fr);
+
+        gap: 13px;
+    }
+
+    .aethra-character-grid {
+        grid-template-columns:
+            repeat(2, minmax(0, 1fr));
+
+        gap: 10px;
+    }
+
+    .aethra-card-avatar {
+        height: 135px;
+    }
+
+    .aethra-profile-avatar {
+        height: 42vh;
+        min-height: 260px;
+    }
+}
+
+/* =========================================================
+   17. RESPONSIVE — MOBILE
+========================================================= */
+
+@media (max-width: 650px) {
+
+    .aethra-character-modal {
+        padding: 8px;
+    }
+
+    .aethra-character-window {
+        width: 100%;
+        height: 96vh;
+
+        max-height: 96vh;
+
+        padding: 13px;
+
+        border-radius: 16px;
+    }
+
+    .aethra-character-header {
+        margin-bottom: 12px;
+    }
+
+    .aethra-character-header h2 {
+        font-size: 19px;
+    }
+
+    .aethra-character-content {
+        display: flex;
+        flex-direction: column;
+
+        gap: 13px;
+
+        overflow-y: auto;
+    }
+
+    .aethra-character-grid {
+        display: grid;
+
+        grid-template-columns:
+            repeat(2, minmax(0, 1fr));
+
+        flex: 0 0 auto;
+
+        width: 100%;
+        max-height: 340px;
+
+        overflow-y: auto;
+    }
+
+    .aethra-card-avatar,
+    .aethra-character-image {
+        height: 135px;
+        min-height: 135px;
+    }
+
+    .aethra-character-profile {
+        flex: 0 0 auto;
+        overflow: visible;
+    }
+
+    .aethra-profile-avatar {
+        height: 420px;
+        min-height: 280px;
+        max-height: 55vh;
+    }
+}
+
+/* =========================================================
+   18. RESPONSIVE — SMALL PHONES
+========================================================= */
+
+@media (max-width: 400px) {
+
+    .aethra-character-grid {
+        grid-template-columns:
+            repeat(2, minmax(0, 1fr));
+
+        gap: 8px;
+    }
+
+    .aethra-character-card {
+        padding: 7px;
+    }
+
+    .aethra-card-avatar {
+        height: 115px;
+        min-height: 115px;
+    }
+
+    .aethra-card-info h3 {
+        font-size: 12px;
+    }
+
+    .aethra-profile-avatar {
+        height: 350px;
+        min-height: 250px;
+    }
+}
+
+/* =========================================================
+   19. ACCESSIBILITY
+========================================================= */
+
+.aethra-character-card:focus-visible,
+.aethra-character-close:focus-visible,
+.aethra-character-launcher:focus-visible {
+    outline: 2px solid var(--character-cyan);
+    outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+
+    .aethra-character-card,
+    .aethra-character-launcher,
+    .aethra-profile-avatar img {
+        transition: none;
+    }
+}
+
+
+/* =========================================
+   AETHRA CHARACTER ANIMATIONS
+========================================= */
+
+/* Natural idle movement */
+.aethra-home-avatar {
+    transform-origin: center bottom;
+    transition:
+        filter 0.3s ease,
+        transform 0.3s ease,
+        opacity 0.3s ease;
+    animation: aethraIdle 4s ease-in-out infinite;
+}
+
+.aethra-home-avatar img {
+    transform-origin: center bottom;
+}
+
+/* Idle breathing / floating */
+@keyframes aethraIdle {
+    0%, 100% {
+        transform: translateY(0) scale(1);
+    }
+
+    50% {
+        transform: translateY(-5px) scale(1.008);
+    }
+}
+
+/* Speaking */
+.aethra-home-avatar.aethra-speaking {
+    animation: aethraSpeaking 0.65s ease-in-out infinite;
+    filter:
+        drop-shadow(0 0 8px rgba(173, 108, 255, 0.75))
+        drop-shadow(0 0 18px rgba(126, 65, 220, 0.45));
+}
+
+@keyframes aethraSpeaking {
+    0%, 100% {
+        transform: translateY(0) scale(1);
+    }
+
+    50% {
+        transform: translateY(-3px) scale(1.015);
+    }
+}
+
+/* Listening */
+.aethra-home-avatar.aethra-listening {
+    animation: aethraListening 1.2s ease-in-out infinite;
+    filter:
+        drop-shadow(0 0 10px rgba(100, 180, 255, 0.8))
+        drop-shadow(0 0 22px rgba(100, 120, 255, 0.5));
+}
+
+@keyframes aethraListening {
+    0%, 100% {
+        transform: scale(1);
+        filter: drop-shadow(0 0 5px rgba(100, 180, 255, 0.35));
+    }
+
+    50% {
+        transform: scale(1.025);
+        filter: drop-shadow(0 0 18px rgba(100, 180, 255, 0.9));
+    }
+}
+
+/* Character switching */
+.aethra-home-avatar.aethra-switching {
+    animation: aethraSwitch 0.45s ease;
+}
+
+@keyframes aethraSwitch {
+    0% {
+        opacity: 1;
+        transform: scale(1);
+    }
+
+    50% {
+        opacity: 0.35;
+        transform: scale(0.94);
+    }
+
+    100% {
+        opacity: 1;
+        transform: scale(1);
+    }
+}
+
+/* Accessibility */
+@media (prefers-reduced-motion: reduce) {
+    .aethra-home-avatar,
+    .aethra-home-avatar.aethra-speaking,
+    .aethra-home-avatar.aethra-listening,
+    .aethra-home-avatar.aethra-switching {
+        animation: none !important;
+        transition: none !important;
+    }
+}
+
+
+
+/* =========================================
+   AETHRA CHARACTER ANIMATION V1
+========================================= */
+
+/* Idle floating */
+.aethra-home-avatar.aethra-anim-idle {
+    animation: aethraIdleFloat 4s ease-in-out infinite;
+    transform-origin: center bottom;
+}
+
+/* Speaking */
+.aethra-home-avatar.aethra-anim-speaking {
+    animation: aethraSpeakingMotion 0.7s ease-in-out infinite;
+    filter:
+        drop-shadow(0 0 9px rgba(174, 112, 255, 0.8))
+        drop-shadow(0 0 20px rgba(135, 75, 240, 0.5));
+}
+
+/* Listening */
+.aethra-home-avatar.aethra-anim-listening {
+    animation: aethraListeningPulse 1.2s ease-in-out infinite;
+    filter:
+        drop-shadow(0 0 12px rgba(100, 180, 255, 0.85))
+        drop-shadow(0 0 24px rgba(100, 130, 255, 0.5));
+}
+
+/* Switching */
+.aethra-home-avatar.aethra-anim-switching {
+    animation: aethraCharacterSwitch 0.5s ease-in-out;
+}
+
+/* Idle movement */
+@keyframes aethraIdleFloat {
+    0%, 100% {
+        transform: translateY(0) scale(1);
+    }
+
+    50% {
+        transform: translateY(-6px) scale(1.008);
+    }
+}
+
+/* Speaking movement */
+@keyframes aethraSpeakingMotion {
+    0%, 100% {
+        transform: translateY(0) scale(1);
+    }
+
+    50% {
+        transform: translateY(-3px) scale(1.015);
+    }
+}
+
+/* Listening pulse */
+@keyframes aethraListeningPulse {
+    0%, 100% {
+        transform: scale(1);
+    }
+
+    50% {
+        transform: scale(1.025);
+    }
+}
+
+/* Character transition */
+@keyframes aethraCharacterSwitch {
+    0% {
+        opacity: 1;
+        transform: scale(1);
+    }
+
+    50% {
+        opacity: 0.3;
+        transform: scale(0.94);
+    }
+
+    100% {
+        opacity: 1;
+        transform: scale(1);
+    }
+}
+
+/* Accessibility */
+@media (prefers-reduced-motion: reduce) {
+    .aethra-home-avatar.aethra-anim-idle,
+    .aethra-home-avatar.aethra-anim-speaking,
+    .aethra-home-avatar.aethra-anim-listening,
+    .aethra-home-avatar.aethra-anim-switching {
+        animation: none !important;
+    }
+}
+
+
+/* ==========================================
+   AETHRA HOLOGRAM CHARACTER ANIMATIONS
+   Version 2.0
+========================================== */
+
+#aethraHologram .hologram-character-image {
+    will-change: transform, filter, opacity;
+}
+
+/* IDLE — gentle floating and breathing */
+
+#aethraHologram.aethra-anim-idle
+.hologram-character-image {
+    animation: aethraHologramIdle 4s ease-in-out infinite;
+}
+
+@keyframes aethraHologramIdle {
+    0%, 100% {
+        transform: translateY(0) scale(1.4);
+        filter:
+            drop-shadow(0 0 14px var(--holo-active-primary, #a66bff))
+            drop-shadow(0 0 25px var(--holo-active-secondary, #dfcaff));
+    }
+
+    50% {
+        transform: translateY(-7px) scale(1.415);
+        filter:
+            drop-shadow(0 0 19px var(--holo-active-primary, #a66bff))
+            drop-shadow(0 0 32px var(--holo-active-secondary, #dfcaff));
+    }
+}
+
+/* SPEAKING — subtle movement */
+
+#aethraHologram.aethra-anim-speaking
+.hologram-character-image {
+    animation: aethraHologramSpeaking 0.85s ease-in-out infinite;
+}
+
+@keyframes aethraHologramSpeaking {
+    0%, 100% {
+        transform: translateY(0) scale(1.4);
+        filter: drop-shadow(0 0 16px #a66bff);
+    }
+
+    50% {
+        transform: translateY(-4px) scale(1.415);
+        filter:
+            drop-shadow(0 0 23px #c69aff)
+            drop-shadow(0 0 34px rgba(147, 51, 234, 0.8));
+    }
+}
+
+/* LISTENING — gentle responsive pulse */
+
+#aethraHologram.aethra-anim-listening
+.hologram-character-image {
+    animation: aethraHologramListening 1.5s ease-in-out infinite;
+}
+
+@keyframes aethraHologramListening {
+    0%, 100% {
+        transform: translateY(0) scale(1.4);
+        filter: drop-shadow(0 0 14px #a66bff);
+    }
+
+    50% {
+        transform: translateY(-3px) scale(1.41);
+        filter:
+            drop-shadow(0 0 25px #8bdcff)
+            drop-shadow(0 0 38px rgba(100, 180, 255, 0.65));
+    }
+}
+
+/* SWITCHING — smooth transition effect */
+
+#aethraHologram.aethra-anim-switching
+.hologram-character-image {
+    animation: aethraHologramSwitch 0.65s ease-in-out;
+}
+
+@keyframes aethraHologramSwitch {
+    0% {
+        transform: translateY(0) scale(1.4);
+        filter: brightness(1);
+    }
+
+    50% {
+        transform: translateY(-5px) scale(1.43);
+        filter: brightness(1.4) drop-shadow(0 0 30px #c69aff);
+    }
+
+    100% {
+        transform: translateY(0) scale(1.4);
+        filter: brightness(1);
+    }
+}
+
+/* Respect reduced-motion settings */
+
+@media (prefers-reduced-motion: reduce) {
+    #aethraHologram.aethra-anim-idle
+    .hologram-character-image,
+    #aethraHologram.aethra-anim-speaking
+    .hologram-character-image,
+    #aethraHologram.aethra-anim-listening
+    .hologram-character-image,
+    #aethraHologram.aethra-anim-switching
+    .hologram-character-image {
+        animation: none !important;
+    }
+}
+
