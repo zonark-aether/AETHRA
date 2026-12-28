@@ -1,0 +1,1023 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#090812">
+
+    <link rel="manifest" href="manifest.json">
+
+    <meta name="application-name" content="AETHRA">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="AETHRA">
+    <meta name="mobile-web-app-capable" content="yes">
+
+    <title>AETHRA — Personal AI</title>
+
+    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="character.css">
+    <link rel="stylesheet" href="hologram/hologram.css">
+    <link rel="stylesheet" href="hologram/hologram-panel.css">
+    <link rel="stylesheet" href="creativity.css">
+    <link rel="stylesheet" href="calculator.css">
+    <link rel="stylesheet" href="files-studio.css">
+    <link rel="stylesheet" href="fantasy-world/Fantacy%20Transition.css">
+</head>
+
+<body>
+    <div class="ambient ambient-one"></div>
+    <div class="ambient ambient-two"></div>
+
+    <div class="app">
+        <header class="topbar">
+            <button id="menuBtn" class="glass-btn menu-btn" type="button"
+                aria-label="Open Recents" aria-expanded="false"
+                aria-controls="recentsPanel">
+                <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22"
+                    viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                    stroke-width="1.7" stroke-linecap="round">
+                    <line x1="4" y1="6" x2="20" y2="6"/>
+                    <line x1="4" y1="12" x2="20" y2="12"/>
+                    <line x1="4" y1="18" x2="20" y2="18"/>
+                </svg>
+            </button>
+
+            <div class="brand">
+                <div class="brand-mark">✦</div>
+                <h1>AETHRA</h1>
+                <span>PERSONAL INTELLIGENCE SYSTEM</span>
+            </div>
+
+            <div class="language-panel">
+                <span class="language-label">LANGUAGE</span>
+                <select id="languageSelect" aria-label="Choose language">
+                    <option value="en-US">English</option>
+                </select>
+            </div>
+        </header>
+
+        <!-- HOME DASHBOARD -->
+        <main class="dashboard aethra-main-layout">
+            <aside class="aethra-left-column">
+                <section class="aethra-hologram-panel"
+                    aria-label="AETHRA holographic character">
+                    <h2 class="aethra-hologram-heading">
+                        AETHRA HOLOGRAM PANEL
+                    </h2>
+                    <div class="aethra-hologram-stage">
+                        <section id="aethraHologram"
+                            aria-label="AETHRA full-body holographic character">
+                            <div class="hologram-status" hidden></div>
+                            <div class="hologram-loading"></div>
+                            <div class="hologram-platform-glow"></div>
+                            <div class="hologram-emotes" hidden></div>
+                        </section>
+                    </div>
+                </section>
+            </aside>
+
+            <section class="chat-panel">
+                <div class="chat-heading">
+                    <div>
+                        <span class="eyebrow">PERSONAL ASSISTANT</span>
+                        <h2>Hello, My Lord. <span>✦</span></h2>
+                        <p>I am ready to help you in every possible way.
+                             <br>What shall we work on today?</p>
+                    </div>
+                    <div class="connection-indicator" title="Interface active">
+                        <span></span>
+                    </div>
+                </div>
+
+                <div class="chat-box" id="chatBox"></div>
+
+                <div class="input-caption">
+                    <span class="input-caption-dot"></span>
+                    READY TO LISTEN
+                    <span class="input-shortcut">F9 · VOICE</span>
+                </div>
+
+                <div class="input-area">
+                    <button id="micBtn" class="glass-btn mic-btn"
+                        type="button" aria-label="Start microphone">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="20"
+                            height="20" viewBox="0 0 24 24" fill="none"
+                            stroke="currentColor" stroke-width="1.8"
+                            stroke-linecap="round" stroke-linejoin="round">
+                            <rect x="9" y="2" width="6" height="12" rx="3"/>
+                            <path d="M5 10v2a7 7 0 0 0 14 0v-2"/>
+                            <line x1="12" y1="19" x2="12" y2="22"/>
+                            <line x1="8" y1="22" x2="16" y2="22"/>
+                        </svg>
+                    </button>
+                    <input type="text" id="userInput"
+                        placeholder="Message AETHRA..." autocomplete="off"
+                        aria-label="Message AETHRA">
+                    <button id="sendBtn" class="glass-btn send-btn" type="button">
+                        <span>SEND</span><span class="send-arrow">↗</span>
+                    </button>
+                </div>
+
+                <footer>
+                    <span>DESIGNED FOR YOU <i>✦</i></span>
+                </footer>
+            </section>
+        </main>
+
+        <!-- DIMENSIONAL PORTALS -->
+        <section class="journey-portal-section">
+            <div class="journey-portal-heading">
+                <span class="journey-portal-eyebrow">DIMENSIONAL GATEWAY</span>
+                <h2>Choose Your World</h2>
+                <p>Travel between dimensions.</p>
+            </div>
+
+            <div class="journey-portal-row">
+                <div class="journey-portal-item">
+                    <h3>Journey Portal</h3>
+
+                    <button id="moreBtn"
+                        class="aethra-teleport-portal"
+                        type="button"
+                        aria-label="Journey to Another Dimension"
+                        aria-expanded="false"
+                        aria-controls="dimensionHub">
+                        <span class="portal-ring portal-ring-one"
+                            aria-hidden="true"></span>
+                        <span class="portal-ring portal-ring-two"
+                            aria-hidden="true"></span>
+                        <span class="portal-core" aria-hidden="true"></span>
+                        <span class="portal-button-label">ENTER THE PORTAL</span>
+                        <span class="portal-energy" aria-hidden="true"></span>
+                    </button>
+                </div>
+
+                <div class="journey-portal-item">
+                    <h3>Fantasy World</h3>
+
+                    <button id="fantasyWorldPortal"
+                        class="fantasy-world-portal"
+                        type="button"
+                        aria-label="Enter Fantasy World">
+                        <span class="blackhole-glow"></span>
+                        <span class="blackhole-ring blackhole-ring-one"></span>
+                        <span class="blackhole-ring blackhole-ring-two"></span>
+                        <span class="blackhole-accretion"></span>
+                        <span class="blackhole-core"></span>
+                        <span class="blackhole-stars"></span>
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- GAMES DIMENSION -->
+        <section id="gamesDimension"
+            class="dimension-screen games-dimension"
+            hidden aria-hidden="true">
+
+            <div class="dimension-heading games-dimension-heading" tabindex="-1">
+                <div>
+                    <h2>Games Dimension</h2>
+                    <p>Choose a game and enjoy an offline challenge.</p>
+                </div>
+                <button class="glass-btn return-home-btn" type="button">
+                    ← Return Home
+                </button>
+            </div>
+
+            <section id="gamesCenter" class="games-center"></section>
+        </section>
+
+        <!-- CREATIVITY DIMENSION -->
+        <section id="creativityDimension"
+            class="dimension-screen creativity-dimension"
+            hidden aria-hidden="true">
+
+            <div class="dimension-heading creativity-dimension-heading"
+                tabindex="-1">
+                <div>
+                    <span class="dimension-kicker">
+                        PERSONAL CREATIVE WORKSPACE
+                    </span>
+                    <h2>Creativity Dimension</h2>
+                    <p>Plan, write, calculate and build your ideas in one place.</p>
+                </div>
+                <button class="glass-btn return-home-btn" type="button">
+                    ← Return Home
+                </button>
+            </div>
+
+            <section class="productivity-panel creativity-panel"
+                id="creativityPanel">
+
+                <div class="workspace-heading">
+                    <div>
+                        <span class="eyebrow">CREATIVE WORKSPACE</span>
+                        <h2>Creativity Center</h2>
+                        <p>Your personal tools for organizing and creating.</p>
+                    </div>
+                    <span class="local-save-indicator">
+                        <i></i> LOCAL STORAGE
+                    </span>
+                </div>
+
+                <nav class="workspace-tabs creativity-tabs"
+                    aria-label="Creativity tools" role="tablist">
+
+                    <button class="workspace-tab active" type="button"
+                        data-workspace-tab="notes" role="tab"
+                        aria-selected="true">✎ Notes</button>
+
+                    <button class="workspace-tab" type="button"
+                        data-workspace-tab="tasks" role="tab"
+                        aria-selected="false">✓ Tasks</button>
+
+                    <button class="workspace-tab" type="button"
+                        data-workspace-tab="schedule" role="tab"
+                        aria-selected="false">◷ Schedule</button>
+
+                    <button class="workspace-tab" type="button"
+                        data-workspace-tab="documents" role="tab"
+                        aria-selected="false">▤ Documents</button>
+
+                    <button class="workspace-tab" type="button"
+                        data-workspace-tab="image-studio" role="tab"
+                        aria-selected="false">✧ Image Studio</button>
+
+                    <button class="workspace-tab" type="button"
+                        data-workspace-tab="document-studio" role="tab"
+                        aria-selected="false">▧ Document Studio</button>
+
+                    <button class="workspace-tab" type="button"
+                        data-workspace-tab="spreadsheet" role="tab"
+                        aria-selected="false">▦ Spreadsheet</button>
+
+                    <button class="workspace-tab" type="button"
+                        data-workspace-tab="presentation" role="tab"
+                        aria-selected="false">▣ Presentation</button>
+
+                    <button class="workspace-tab calculator-launch-tab"
+                        type="button" data-calculator-open
+                        aria-haspopup="dialog">
+                        ⌗ Scientific Calculator
+                    </button>
+                </nav>
+
+                <!-- NOTES -->
+                <section class="workspace-view active" id="notesView"
+                    data-workspace-view="notes" role="tabpanel">
+
+                    <div class="workspace-toolbar">
+                        <div>
+                            <h3>My Notes</h3>
+                            <p>Capture ideas and keep useful information.</p>
+                        </div>
+                        <button class="workspace-primary" id="newNoteBtn"
+                            type="button">＋ New Note</button>
+                    </div>
+
+                    <div class="workspace-form" id="noteEditor" hidden>
+                        <input id="noteTitle" type="text" maxlength="120"
+                            placeholder="Note title">
+                        <textarea id="noteContent" rows="5"
+                            placeholder="Write your note..."></textarea>
+                        <div class="form-actions">
+                            <button class="workspace-primary" id="saveNoteBtn"
+                                type="button">Save Note</button>
+                            <button class="workspace-secondary" id="cancelNoteBtn"
+                                type="button">Cancel</button>
+                        </div>
+                    </div>
+
+                    <div class="workspace-search">
+                        <input id="noteSearch" type="search"
+                            placeholder="Search notes...">
+                    </div>
+
+                    <div class="workspace-items" id="notesList">
+                        <p class="workspace-empty">
+                            Your saved notes will appear here.
+                        </p>
+                    </div>
+                </section>
+
+                <!-- TASKS -->
+                <section class="workspace-view" id="tasksView"
+                    data-workspace-view="tasks" role="tabpanel" hidden>
+
+                    <div class="workspace-toolbar">
+                        <div>
+                            <h3>My Tasks</h3>
+                            <p>Track what needs to get done.</p>
+                        </div>
+                        <button class="workspace-primary" id="newTaskBtn"
+                            type="button">＋ Add Task</button>
+                    </div>
+
+                    <div class="workspace-form" id="taskEditor" hidden>
+                        <input id="taskTitle" type="text" maxlength="160"
+                            placeholder="Task title">
+
+                        <div class="workspace-form-row">
+                            <label>Due date
+                                <input id="taskDue" type="date">
+                            </label>
+                            <label>Priority
+                                <select id="taskPriority">
+                                    <option value="normal">Normal</option>
+                                    <option value="high">High</option>
+                                    <option value="low">Low</option>
+                                </select>
+                            </label>
+                        </div>
+
+                        <textarea id="taskDetails" rows="3"
+                            placeholder="Details (optional)"></textarea>
+
+                        <div class="form-actions">
+                            <button class="workspace-primary" id="saveTaskBtn"
+                                type="button">Save Task</button>
+                            <button class="workspace-secondary" id="cancelTaskBtn"
+                                type="button">Cancel</button>
+                        </div>
+                    </div>
+
+                    <div class="workspace-items" id="tasksList">
+                        <p class="workspace-empty">
+                            Your tasks will appear here.
+                        </p>
+                    </div>
+                </section>
+
+                <!-- SCHEDULE -->
+                <section class="workspace-view" id="scheduleView"
+                    data-workspace-view="schedule" role="tabpanel" hidden>
+
+                    <div class="workspace-toolbar">
+                        <div>
+                            <h3>My Schedule</h3>
+                            <p>Plan appointments, study sessions and events.</p>
+                        </div>
+                        <button class="workspace-primary" id="newEventBtn"
+                            type="button">＋ Add Event</button>
+                    </div>
+
+                    <div class="workspace-form" id="eventEditor" hidden>
+                        <input id="eventTitle" type="text" maxlength="160"
+                            placeholder="Event title">
+
+                        <div class="workspace-form-row">
+                            <label>Date
+                                <input id="eventDate" type="date">
+                            </label>
+                            <label>Time
+                                <input id="eventTime" type="time">
+                            </label>
+                        </div>
+
+                        <textarea id="eventDetails" rows="3"
+                            placeholder="Details or location (optional)"></textarea>
+
+                        <div class="form-actions">
+                            <button class="workspace-primary" id="saveEventBtn"
+                                type="button">Save Event</button>
+                            <button class="workspace-secondary" id="cancelEventBtn"
+                                type="button">Cancel</button>
+                        </div>
+                    </div>
+
+                    <div class="workspace-items" id="eventsList">
+                        <p class="workspace-empty">
+                            Your upcoming events will appear here.
+                        </p>
+                    </div>
+                </section>
+
+                <!-- DOCUMENTS -->
+                <section class="workspace-view" id="documentsView"
+                    data-workspace-view="documents" role="tabpanel" hidden>
+
+                    <div class="workspace-toolbar">
+                        <div>
+                            <h3>My Documents</h3>
+                            <p>Create text documents and export them to your computer.</p>
+                        </div>
+                        <button class="workspace-primary" id="newDocumentBtn"
+                            type="button">＋ New Document</button>
+                    </div>
+
+                    <div class="workspace-form" id="documentEditor" hidden>
+                        <input id="documentTitle" type="text" maxlength="160"
+                            placeholder="Document title">
+                        <textarea id="documentContent" rows="10"
+                            placeholder="Start writing your document..."></textarea>
+
+                        <div class="form-actions">
+                            <button class="workspace-primary" id="saveDocumentBtn"
+                                type="button">Save Document</button>
+                            <button class="workspace-secondary" id="cancelDocumentBtn"
+                                type="button">Cancel</button>
+                        </div>
+                    </div>
+
+                    <div class="workspace-items" id="documentsList">
+                        <p class="workspace-empty">
+                            Your documents will appear here.
+                        </p>
+                    </div>
+                </section>
+
+                <!-- IMAGE STUDIO -->
+                <section class="workspace-view" id="imageStudioView"
+                    data-workspace-view="image-studio" role="tabpanel" hidden>
+
+                    <div class="studio-heading">
+                        <div>
+                            <span class="studio-kicker">VISUAL CREATION</span>
+                            <h3>Image Studio</h3>
+                            <p>Create image prompts, import reference pictures and preview generated images.</p>
+                        </div>
+                        <span class="studio-status pending">
+                            ENGINE NOT CONNECTED
+                        </span>
+                    </div>
+
+                    <div class="studio-card image-studio-card">
+                        <div class="image-section-heading">
+                            <span class="studio-kicker">01 · IMAGE PROMPT</span>
+                            <h4>Describe Your Image</h4>
+                            <p>Tell AETHRA what image you want to create or edit.</p>
+                        </div>
+
+                        <label for="imagePrompt">Image description</label>
+
+                        <textarea id="imagePrompt" rows="6"
+                            placeholder="Example: Create a cinematic fantasy castle surrounded by a glowing purple forest, realistic lighting, highly detailed..."></textarea>
+
+                        <div class="studio-actions">
+                            <button class="workspace-primary"
+                                id="copyImagePromptBtn" type="button">
+                                Copy Prompt
+                            </button>
+
+                            <button class="workspace-secondary"
+                                id="clearImagePromptBtn" type="button">
+                                Clear Prompt
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="studio-card image-studio-card">
+                        <div class="image-section-heading">
+                            <span class="studio-kicker">02 · REFERENCE IMAGE</span>
+                            <h4>Import a Reference Picture</h4>
+                            <p>
+                                Choose a picture from your computer to use as a reference
+                                for a future image-generation or editing request.
+                            </p>
+                        </div>
+
+                        <input type="file" id="referenceImageInput"
+                            accept="image/png,image/jpeg,image/webp,.pdf,.txt,.doc,.docx"
+                            multiple hidden>
+
+                        <label for="referenceImageInput"
+                            class="image-import-zone"
+                            id="referenceImageImportLabel">
+
+                            <span class="image-import-icon">＋</span>
+                            <strong>Choose Reference Files</strong>
+                            <span>Select multiple images or documents together</span>
+                            <small>PNG · JPG · WEBP · PDF · TXT · DOC · DOCX</small>
+                        </label>
+
+                        <div id="referenceImagePreviewPanel"
+                            class="image-preview-panel" hidden>
+
+                            <div class="image-preview-heading">
+                                <strong>Reference Image Preview</strong>
+
+                                <button type="button"
+                                    id="removeReferenceImageBtn"
+                                    class="workspace-secondary">
+                                    Remove Image
+                                </button>
+                            </div>
+
+                            <img id="referenceImagePreview"
+                                class="image-preview"
+                                alt="Imported reference image preview">
+
+                            <p id="referenceImageName"
+                                class="studio-notice"></p>
+                        </div>
+
+                        <p class="studio-notice">
+                            Importing a reference picture displays it here.
+                            Sending it to an AI image-editing service will require
+                            a connected image engine.
+                        </p>
+                    </div>
+
+                    <div class="studio-card image-studio-card">
+                        <div class="image-section-heading">
+                            <span class="studio-kicker">03 · IMAGE OUTPUT</span>
+                            <h4>Generated Image</h4>
+                            <p>Your generated or edited image will appear in this panel.</p>
+                        </div>
+
+                        <div id="imageOutputPanel" class="image-output-panel">
+                            <div id="imageOutputPlaceholder"
+                                class="image-output-placeholder">
+
+                                <span class="image-output-icon">✧</span>
+                                <strong>Your Image Will Appear Here</strong>
+
+                                <p>
+                                    Once an image-generation engine is connected,
+                                    AETHRA's generated image will be displayed here.
+                                </p>
+
+                                <span class="studio-status pending">
+                                    WAITING FOR IMAGE ENGINE
+                                </span>
+                            </div>
+
+                            <img id="generatedImage"
+                                class="generated-image"
+                                alt="AETHRA generated image"
+                                hidden>
+                        </div>
+
+                        <div class="studio-actions image-output-actions">
+                            <button type="button"
+                                id="saveGeneratedImageToFilesBtn"
+                                class="workspace-primary" disabled>
+                                Save Image to Files
+                            </button>
+
+                            <button type="button"
+                                id="downloadGeneratedImageBtn"
+                                class="workspace-secondary" disabled>
+                                Download Image
+                            </button>
+                        </div>
+
+                        <p class="studio-notice" id="imageStudioNotice">
+                            Image generation is not connected yet. The prompt,
+                            reference-image import and output areas are ready as
+                            interface components. Actual image generation and
+                            image saving will work after the image engine is connected.
+                        </p>
+                    </div>
+                </section>
+
+                <!-- DOCUMENT STUDIO -->
+                <section class="workspace-view" id="documentStudioView"
+                    data-workspace-view="document-studio" role="tabpanel" hidden>
+
+                    <div class="studio-heading">
+                        <div>
+                            <span class="studio-kicker">WRITING & EXPORT</span>
+                            <h3>Document Studio</h3>
+                            <p>Draft a document, save it to My Documents, or export it.</p>
+                        </div>
+                        <span class="studio-status ready">LOCAL TOOLS READY</span>
+                    </div>
+
+                    <div class="studio-card studio-editor-card">
+                        <label for="studioDocumentTitle">Document title</label>
+                        <input id="studioDocumentTitle" type="text"
+                            maxlength="160" placeholder="Untitled document">
+
+                        <label for="studioDocumentBody">Document content</label>
+                        <textarea id="studioDocumentBody" rows="10"
+                            placeholder="Write your document here..."></textarea>
+
+                        <div class="studio-actions">
+                            <button class="workspace-primary"
+                                id="saveStudioDocumentBtn" type="button">
+                                Save to My Documents
+                            </button>
+                            <button class="workspace-secondary"
+                                id="exportWordBtn" type="button">
+                                Export Word-compatible .doc
+                            </button>
+                            <button class="workspace-secondary"
+                                id="exportPdfBtn" type="button">
+                                Print / Save as PDF
+                            </button>
+                        </div>
+
+                        <p class="studio-notice">
+                            PDF output uses your browser's Print → Save as PDF
+                            option. Word export is a simple .doc-compatible
+                            document, not a full Microsoft Word editor.
+                        </p>
+                    </div>
+                </section>
+
+                <!-- SPREADSHEET STUDIO -->
+                <section class="workspace-view" id="spreadsheetView"
+                    data-workspace-view="spreadsheet" role="tabpanel" hidden>
+
+                    <div class="studio-heading">
+                        <div>
+                            <span class="studio-kicker">TABLES & DATA</span>
+                            <h3>Spreadsheet Studio</h3>
+                            <p>Enter data in cells and export an Excel-compatible CSV file.</p>
+                        </div>
+                        <span class="studio-status ready">LOCAL TOOLS READY</span>
+                    </div>
+
+                    <div class="studio-card">
+                        <div class="studio-actions">
+                            <button class="workspace-secondary"
+                                id="addSpreadsheetRowBtn" type="button">
+                                ＋ Add Row
+                            </button>
+                            <button class="workspace-secondary"
+                                id="addSpreadsheetColumnBtn" type="button">
+                                ＋ Add Column
+                            </button>
+                            <button class="workspace-primary"
+                                id="exportSpreadsheetBtn" type="button">
+                                Export CSV
+                            </button>
+                        </div>
+
+                        <div class="spreadsheet-wrap">
+                            <table id="creativeSpreadsheet"
+                                class="creative-spreadsheet"
+                                aria-label="Editable spreadsheet">
+                                <tbody></tbody>
+                            </table>
+                        </div>
+
+                        <p class="studio-notice">
+                            CSV opens in Excel and other spreadsheet apps.
+                            Native .xlsx workbook export is not included
+                            in this first expansion.
+                        </p>
+                    </div>
+                </section>
+
+                <!-- PRESENTATION STUDIO -->
+                <section class="workspace-view" id="presentationView"
+                    data-workspace-view="presentation" role="tabpanel" hidden>
+
+                    <div class="studio-heading">
+                        <div>
+                            <span class="studio-kicker">SLIDES & STORYTELLING</span>
+                            <h3>Presentation Studio</h3>
+                            <p>Build a simple slide deck and export it as a browser presentation.</p>
+                        </div>
+                        <span class="studio-status ready">BASIC BUILDER READY</span>
+                    </div>
+
+                    <div class="studio-card">
+                        <label for="presentationTitle">
+                            Presentation title
+                        </label>
+                        <input id="presentationTitle" type="text"
+                            maxlength="120" placeholder="My presentation">
+
+                        <div id="presentationSlides"
+                            class="presentation-slides"></div>
+
+                        <div class="studio-actions">
+                            <button class="workspace-secondary"
+                                id="addPresentationSlideBtn" type="button">
+                                ＋ Add Slide
+                            </button>
+                            <button class="workspace-primary"
+                                id="exportPresentationBtn" type="button">
+                                Export HTML Presentation
+                            </button>
+                        </div>
+
+                        <p class="studio-notice">
+                            This first version exports a self-contained HTML
+                            slide deck. Native .pptx export will need an
+                            additional presentation-file engine.
+                        </p>
+                    </div>
+                </section>
+
+                <p class="workspace-footnote">
+                    Notes, tasks, schedule and saved documents continue using
+                    AETHRA's existing local database. New studio drafts are
+                    handled separately unless you save them to My Documents.
+                </p>
+            </section>
+        </section>
+
+        <!-- FILES DIMENSION -->
+        <section id="filesDimension"
+            class="dimension-screen files-dimension"
+            hidden aria-hidden="true">
+
+            <div class="dimension-heading files-dimension-heading"
+                tabindex="-1">
+                <div>
+                    <span class="dimension-kicker">AETHRA FILE LIBRARY</span>
+                    <h2>Files Dimension</h2>
+                    <p>
+                        Your central library for images, documents,
+                        spreadsheets and presentations.
+                    </p>
+                </div>
+
+                <button class="glass-btn return-home-btn" type="button">
+                    ← Return Home
+                </button>
+            </div>
+
+            <div id="filesStudioMount"></div>
+        </section>
+
+        <!-- DEVICES DIMENSION -->
+        <section id="devicesDimension"
+            class="dimension-screen devices-dimension"
+            hidden aria-hidden="true">
+
+            <div class="dimension-heading devices-dimension-heading"
+                tabindex="-1">
+
+                <div>
+                    <span class="dimension-kicker">
+                        AETHRA DEVICE INTEGRATION
+                    </span>
+
+                    <h2>Device Control Center</h2>
+
+                    <p>
+                        Manage supported features across your laptop
+                        and mobile devices.
+                    </p>
+                </div>
+
+                <button class="glass-btn return-home-btn" type="button">
+                    ← Return Home
+                </button>
+            </div>
+
+            <div id="deviceControlMount"></div>
+        </section>
+    </div>
+
+    <!-- FANTASY WORLD — FULLSCREEN IFRAME -->
+    <div id="fantasyWorldOverlay" hidden>
+        <iframe
+            id="fantasyWorldFrame"
+            src="fantasy-world/Fantacy World.html"
+            title="Fantasy World"
+            loading="eager"
+        ></iframe>
+    </div>
+
+    <!-- FANTASY WORLD — MAGICAL TRANSITION -->
+    <div id="fantasyWorldTransition" hidden aria-hidden="true">
+        <div class="fw-magic-ring fw-ring-one"></div>
+        <div class="fw-magic-ring fw-ring-two"></div>
+        <div class="fw-magic-core"></div>
+        <div class="fw-magic-particles"></div>
+    </div>
+
+    <!-- DIMENSION HUB -->
+    <div id="dimensionHub" class="dimension-hub"
+        hidden aria-hidden="true">
+
+        <button class="dimension-hub-backdrop" type="button"
+            data-close-hub aria-label="Close Dimension Hub"></button>
+
+        <section class="dimension-hub-dialog" role="dialog"
+            aria-modal="true" aria-labelledby="dimensionHubTitle">
+
+            <div class="dimension-hub-top">
+                <div>
+                    <span class="dimension-kicker">AETHRA NAVIGATION</span>
+                    <h2 id="dimensionHubTitle">Dimension Hub</h2>
+                    <p>Choose where you would like to go.</p>
+                </div>
+
+                <button id="closeDimensionHub"
+                    class="glass-btn hub-close-btn"
+                    type="button" aria-label="Close Dimension Hub">
+                    ✕
+                </button>
+            </div>
+
+            <div class="dimension-portal-grid">
+
+                <button class="dimension-portal games-portal" type="button"
+                    data-open-dimension="games">
+                    <span class="portal-icon">⚔️</span>
+                    <span class="portal-name">Games Dimension</span>
+                    <span class="portal-desc">Offline games and challenges</span>
+                    <span class="portal-enter">Enter Dimension ↗</span>
+                </button>
+
+                <button class="dimension-portal creativity-portal" type="button"
+                    data-open-dimension="creativity">
+                    <span class="portal-icon">✧</span>
+                    <span class="portal-name">Creativity Dimension</span>
+                    <span class="portal-desc">Notes, tasks, documents and studios</span>
+                    <span class="portal-enter">Enter Dimension ↗</span>
+                </button>
+
+                <button class="dimension-portal" type="button"
+                    data-hub-action="files">
+                    <span class="portal-icon">📁</span>
+                    <span class="portal-name">Files Dimension</span>
+                    <span class="portal-desc">Your file workspace</span>
+                    <span class="portal-enter">Enter Dimension ↗</span>
+                </button>
+
+                <button class="dimension-portal" type="button"
+                    data-hub-action="devices">
+                    <span class="portal-icon">⌘</span>
+                    <span class="portal-name">Device Control</span>
+                    <span class="portal-desc">Connect with your computer</span>
+                    <span class="portal-enter">Enter Dimension ↗</span>
+                </button>
+
+                <button class="dimension-portal" type="button"
+                    data-hub-action="recents">
+                    <span class="portal-icon">◷</span>
+                    <span class="portal-name">Recents</span>
+                    <span class="portal-desc">Conversations and projects</span>
+                    <span class="portal-enter">Open Workspace ↗</span>
+                </button>
+
+                <button class="dimension-portal" type="button"
+                    data-hub-action="settings">
+                    <span class="portal-icon">⚙</span>
+                    <span class="portal-name">Settings</span>
+                    <span class="portal-desc">Configure your assistant</span>
+                    <span class="portal-enter">Open Settings ↗</span>
+                </button>
+
+                <button class="dimension-portal" type="button"
+                    data-hub-action="characters">
+                    <span class="portal-icon">♙</span>
+                    <span class="portal-name">Characters</span>
+                    <span class="portal-desc">Character selection and appearance</span>
+                    <span class="portal-enter">Explore Characters ↗</span>
+                </button>
+
+                <button class="dimension-portal" type="button"
+                    data-hub-action="language">
+                    <span class="portal-icon">◎</span>
+                    <span class="portal-name">Language Selector</span>
+                    <span class="portal-desc">Choose your preferred language</span>
+                    <span class="portal-enter">Select Language ↗</span>
+                </button>
+
+            </div>
+        </section>
+    </div>
+
+    <!-- PORTAL TRANSITION -->
+    <div id="portalTransition" class="portal-transition"
+        hidden aria-hidden="true">
+        <div class="portal-transition-core">
+            <span class="portal-transition-ring"></span>
+            <span class="portal-transition-ring ring-two"></span>
+            <span class="portal-transition-symbol">✦</span>
+        </div>
+        <p id="portalTransitionText">Opening Dimension</p>
+    </div>
+
+    <!-- RECENTS -->
+    <button id="recentsBackdrop" class="recents-backdrop"
+        type="button" aria-label="Close Recents" hidden></button>
+
+    <aside id="recentsPanel" class="recents-panel"
+        aria-label="Conversation history" aria-hidden="true" hidden>
+
+        <div class="recents-header">
+            <div>
+                <span class="eyebrow">YOUR WORKSPACE</span>
+                <h2>RECENTS</h2>
+                <span>Your conversation history</span>
+            </div>
+            <button id="closeRecentsBtn"
+                class="glass-btn close-recents-btn"
+                type="button" aria-label="Close Recents">
+                ✕
+            </button>
+        </div>
+
+        <button id="newChatBtn" class="glass-btn sidebar-action"
+            type="button">
+            <span>＋</span> New Conversation
+        </button>
+
+        <section class="sidebar-section">
+            <h3>RECENT CONVERSATIONS</h3>
+            <div id="recentChatsList" class="recent-chats-list">
+                <p class="empty-history">
+                    Your conversations will appear here.
+                </p>
+            </div>
+        </section>
+
+        <section class="sidebar-section projects-section">
+            <h3>PROJECTS</h3>
+            <button id="newProjectBtn"
+                class="glass-btn sidebar-action" type="button">
+                ＋ New Project
+            </button>
+            <div id="projectsList" class="projects-list">
+                <p class="empty-history">Your projects will appear here.</p>
+            </div>
+        </section>
+
+        <div class="sidebar-bottom">
+            <button id="clearHistoryBtn"
+                class="glass-btn danger-btn" type="button">
+                Clear History
+            </button>
+        </div>
+    </aside>
+
+    <div id="aethraToast" class="aethra-toast"
+        role="status" aria-live="polite"></div>
+
+    <!-- CORE SYSTEMS -->
+    <script src="storage.js"></script>
+    <script src="file-storage.js"></script>
+    <script src="knowledge.js"></script>
+
+    <!-- CALCULATORS -->
+    <script src="calculator.js"></script>
+    <script src="scientific-calculator.js"></script>
+
+    <!-- LANGUAGE & BRAIN -->
+    <script src="vocabulary.js"></script>
+    <script src="translator.js"></script>
+    <script src="Brain.js"></script>
+    <script src="brain-intelligence-v10.js"></script>
+
+    <!-- MAIN APPLICATION & NAVIGATION -->
+    <script src="script.js"></script>
+    <script src="portal.js"></script>
+    <script src="app-command.js"></script>
+    <script src="device-control.js"></script>
+    <script src="device-command.js"></script>
+    <script src="files-studio.js"></script>
+    <script src="appearance.js"></script>
+
+    <!-- CREATIVITY TOOLS -->
+    <script src="creativity-studio.js"></script>
+
+    <!-- CHARACTER SYSTEM -->
+    <script src="characterProfiles.js"></script>
+    <script src="voice-library.js"></script>
+    <script src="characterSystem.js"></script>
+    <script src="characterAnimations.js"></script>
+    <script src="characterShortcut.js"></script>
+    <script src="characterPicker.js"></script>
+
+    <!-- GAMES -->
+    <script src="games/games.js"></script>
+    <script src="games/batch2.js"></script>
+    <script src="games/batch3.js"></script>
+
+    <!-- SETTINGS -->
+    <script src="settings.js"></script>
+    <script src="journey-hub.js"></script>
+
+    <!-- HOLOGRAM -->
+    <script src="hologram/hologram-config.js"></script>
+    <script type="module" src="hologram/hologram.js"></script>
+
+    <!-- PWA SERVICE WORKER REGISTRATION -->
+    <script>
+        if ("serviceWorker" in navigator) {
+            window.addEventListener("load", async () => {
+                try {
+                    const registration =
+                        await navigator.serviceWorker.register(
+                            "./service-worker.js"
+                        );
+
+                    console.log(
+                        "[AETHRA] Service Worker registered:",
+                        registration.scope
+                    );
+                } catch (error) {
+                    console.error(
+                        "[AETHRA] Service Worker registration failed:",
+                        error
+                    );
+                }
+            });
+        }
+    </script>
+</body>
+</html>
+
+
