@@ -1,0 +1,164 @@
+
+(() => {
+    "use strict";
+
+    const STORAGE_KEY = "aethra_selected_character";
+    const containers = new Set();
+
+    function getCharacters() {
+        return Array.isArray(window.AETHRA_CHARACTERS)
+            ? window.AETHRA_CHARACTERS
+            : [];
+    }
+
+    function getSelectedCharacter() {
+        const system = window.AETHRA_CHARACTER_SYSTEM;
+
+        if (system && typeof system.getActive === "function") {
+            const active = system.getActive();
+            if (active) return active.id;
+        }
+
+        try {
+            return localStorage.getItem(STORAGE_KEY)
+                || "personal-assistant";
+        } catch {
+            return "personal-assistant";
+        }
+    }
+
+    let selectedCharacter = getSelectedCharacter();
+
+    function makeElement(tag, className, text) {
+        const element = document.createElement(tag);
+
+        if (className) element.className = className;
+        if (text !== undefined) element.textContent = text;
+
+        return element;
+    }
+
+    function renderCharacterPicker(containerId) {
+        const container = document.getElementById(containerId);
+        const characters = getCharacters();
+
+        if (!container) {
+            console.error("AETHRA: Character Picker container not found.");
+            return;
+        }
+
+        containers.add(containerId);
+        selectedCharacter = getSelectedCharacter();
+
+        container.replaceChildren();
+
+        characters.forEach(character => {
+            const selected = character.id === selectedCharacter;
+
+            const card = makeElement("button", 
+                "aethra-character-card");
+
+            card.type = "button";
+            card.dataset.characterId = character.id;
+            card.setAttribute("aria-pressed", String(selected));
+
+            if (selected) card.classList.add("selected");
+
+            const imageWrapper = makeElement(
+                "div",
+                "aethra-character-image"
+            );
+
+            const image = document.createElement("img");
+            image.src = character.image || "";
+            image.alt = character.name || "Character";
+            image.loading = "lazy";
+
+            image.addEventListener("error", () => {
+                image.style.display = "none";
+            }, { once: true });
+
+            const placeholder = makeElement(
+                "span",
+                "aethra-character-placeholder",
+                (character.name || "?").charAt(0)
+            );
+
+            imageWrapper.append(image, placeholder);
+
+            const info = makeElement(
+                "div",
+                "aethra-character-info"
+            );
+
+            info.append(
+                makeElement("h3", "", character.name || ""),
+                makeElement("p", "", character.role || "")
+            );
+
+            const selectedLabel = makeElement(
+                "span",
+                "aethra-character-selected",
+                "✓ Selected"
+            );
+
+            card.append(imageWrapper, info, selectedLabel);
+            container.appendChild(card);
+        });
+    }
+
+    function refreshAllPickers() {
+        containers.forEach(containerId => {
+            renderCharacterPicker(containerId);
+        });
+    }
+
+    function selectCharacter(characterId, containerId) {
+        const character = getCharacters().find(
+            item => item.id === characterId
+        );
+
+        if (!character) return;
+
+        const system = window.AETHRA_CHARACTER_SYSTEM;
+
+        if (system && typeof system.select === "function") {
+            system.select(characterId);
+            return;
+        }
+
+        selectedCharacter = characterId;
+
+        try {
+            localStorage.setItem(STORAGE_KEY, characterId);
+        } catch (error) {
+            console.warn(
+                "AETHRA: Could not save character selection.",
+                error
+            );
+        }
+
+        window.dispatchEvent(
+            new CustomEvent("aethra:characterChanged", {
+                detail: { character }
+            })
+        );
+
+        refreshAllPickers();
+    }
+
+    document.addEventListener("aethra:characterChanged", event => {
+        if (event.detail?.character) {
+            selectedCharacter = event.detail.character.id;
+            refreshAllPickers();
+        }
+    });
+
+    window.AETHRA_CHARACTER_PICKER = {
+        render: renderCharacterPicker,
+        select: selectCharacter,
+        getSelected: getSelectedCharacter
+    };
+})();
+
+

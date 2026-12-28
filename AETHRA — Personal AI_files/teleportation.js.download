@@ -1,0 +1,515 @@
+
+"use strict";
+
+(() => {
+    if (window.AETHRATeleportation) return;
+
+    const CITY = window.AETHRAFantasyCity;
+    const ROUTER = window.AETHRAWorldRouter;
+    const engine = window.AETHRARoomEngine;
+
+    if (!CITY || !ROUTER || !engine) {
+        console.error("[AETHRA Teleportation] Required systems are missing.");
+        return;
+    }
+
+    const mansionLocations = [
+        {
+            id: "mainHall",
+            name: "Main Hall",
+            aliases: ["mansion hall", "hall", "main mansion hall"]
+        },
+        {
+            id: "privateOffice",
+            name: "Main Office",
+            aliases: ["office", "private office", "aethra office"]
+        },
+        {
+            id: "privateBedroom",
+            name: "Private Bedroom",
+            aliases: ["bedroom", "mansion bedroom"]
+        },
+        {
+            id: "mansionBack",
+            name: "Mansion Back",
+            aliases: ["back", "back area", "rear mansion"]
+        },
+        {
+            id: "mansionExterior",
+            name: "Mansion Exterior",
+            aliases: ["mansion", "outside mansion"]
+        }
+    ];
+
+    let overlay = null;
+    let searchInput = null;
+    let resultsContainer = null;
+    let statusElement = null;
+    let searchButton = null;
+
+    function normalize(value) {
+        return String(value || "")
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/g, " ")
+            .trim();
+    }
+
+    function getCityLocations() {
+        const locations = CITY.getAllLocations();
+
+        if (!Array.isArray(locations)) return [];
+
+        return locations
+            .filter(location => location && location.id)
+            .map(location => ({
+                id: location.id,
+                name: location.name || location.id,
+                region: "city",
+                aliases: []
+            }));
+    }
+
+    function getAllDestinations() {
+        const cityLocations = getCityLocations();
+
+        const mansion = mansionLocations.map(location => ({
+            ...location,
+            region: "mansion"
+        }));
+
+        const combined = [...mansion, ...cityLocations];
+        const unique = new Map();
+
+        combined.forEach(location => {
+            if (!unique.has(location.id)) {
+                unique.set(location.id, location);
+            }
+        });
+
+        return Array.from(unique.values());
+    }
+
+    function scoreLocation(location, query) {
+        const name = normalize(location.name);
+        const id = normalize(location.id.replace(/-/g, " "));
+        const aliases = (location.aliases || []).map(normalize);
+
+        if (name === query || id === query) return 100;
+        if (aliases.includes(query)) return 95;
+        if (name.startsWith(query)) return 85;
+        if (aliases.some(alias => alias.startsWith(query))) return 80;
+
+        const words = query.split(" ").filter(Boolean);
+
+        const searchable = [
+            name,
+            id,
+            ...aliases
+        ].join(" ");
+
+        const matches = words.filter(word =>
+            searchable.includes(word)
+        ).length;
+
+        if (matches === words.length && words.length > 0) {
+            return 70 + matches;
+        }
+
+        return 0;
+    }
+
+    function searchLocations(query) {
+        const normalized = normalize(query);
+
+        if (!normalized) return [];
+
+        return getAllDestinations()
+            .map(location => ({
+                location,
+                score: scoreLocation(location, normalized)
+            }))
+            .filter(result => result.score > 0)
+            .sort((a, b) => b.score - a.score)
+            .slice(0, 12)
+            .map(result => result.location);
+    }
+
+    function createInterface() {
+        if (overlay) return;
+
+        const style = document.createElement("style");
+
+        style.textContent = `
+            .aethra-teleport-button {
+                position: fixed;
+                right: 22px;
+                bottom: 22px;
+                top: auto;
+                left: auto;
+                z-index: 99990;
+                padding: 11px 17px;
+                border: 1px solid rgba(190, 150, 255, .55);
+                border-radius: 12px;
+                background: rgba(24, 15, 43, .94);
+                color: #eadcff;
+                font: 600 13px Arial, sans-serif;
+                cursor: pointer;
+                box-shadow: 0 4px 22px rgba(0,0,0,.3);
+            }
+
+            .aethra-teleport-button:hover {
+                background: rgba(65, 38, 105, .98);
+                border-color: #c49aff;
+            }
+
+            .aethra-teleport-overlay {
+                position: fixed;
+                inset: 0;
+                z-index: 100000;
+                display: none;
+                align-items: flex-start;
+                justify-content: center;
+                padding: 13vh 18px 30px;
+                background: rgba(5, 3, 12, .76);
+                backdrop-filter: blur(8px);
+            }
+
+            .aethra-teleport-overlay.is-open {
+                display: flex;
+            }
+
+            .aethra-teleport-panel {
+                width: min(520px, 100%);
+                max-height: 75vh;
+                overflow: hidden;
+                border: 1px solid rgba(190, 150, 255, .5);
+                border-radius: 18px;
+                background: linear-gradient(145deg, #211735, #100c1b);
+                color: #eee5ff;
+                box-shadow: 0 18px 70px rgba(0,0,0,.55);
+            }
+
+            .aethra-teleport-heading {
+                padding: 19px 20px 10px;
+                font: 700 19px Arial, sans-serif;
+            }
+
+            .aethra-teleport-subtitle {
+                padding: 0 20px 15px;
+                color: #b8a9ce;
+                font: 12px Arial, sans-serif;
+            }
+
+            .aethra-teleport-search-wrap {
+                padding: 0 18px 15px;
+            }
+
+            .aethra-teleport-input {
+                box-sizing: border-box;
+                width: 100%;
+                padding: 14px 15px;
+                border: 1px solid #725b91;
+                border-radius: 11px;
+                outline: none;
+                background: #0e0a18;
+                color: #fff;
+                font: 15px Arial, sans-serif;
+            }
+
+            .aethra-teleport-input:focus {
+                border-color: #c49aff;
+                box-shadow: 0 0 0 3px rgba(166,107,255,.15);
+            }
+
+            .aethra-teleport-results {
+                max-height: 43vh;
+                overflow-y: auto;
+                padding: 0 12px 12px;
+            }
+
+            .aethra-teleport-result {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 12px;
+                width: 100%;
+                margin: 5px 0;
+                padding: 12px 13px;
+                border: 1px solid rgba(190,150,255,.13);
+                border-radius: 10px;
+                background: rgba(255,255,255,.035);
+                color: #eee5ff;
+                text-align: left;
+                cursor: pointer;
+            }
+
+            .aethra-teleport-result:hover,
+            .aethra-teleport-result:focus-visible {
+                border-color: #a66bff;
+                background: rgba(166,107,255,.15);
+                outline: none;
+            }
+
+            .aethra-teleport-result-name {
+                font: 600 14px Arial, sans-serif;
+            }
+
+            .aethra-teleport-result-region {
+                color: #bba6d8;
+                font: 11px Arial, sans-serif;
+                white-space: nowrap;
+            }
+
+            .aethra-teleport-status {
+                min-height: 18px;
+                padding: 0 20px 15px;
+                color: #c8b4e7;
+                font: 12px Arial, sans-serif;
+            }
+
+            .aethra-teleport-footer {
+                display: flex;
+                justify-content: space-between;
+                padding: 12px 18px;
+                border-top: 1px solid rgba(190,150,255,.15);
+                color: #a99abf;
+                font: 11px Arial, sans-serif;
+            }
+
+            @media (max-width: 600px) {
+                .aethra-teleport-button {
+                    bottom: 14px;
+                    right: 14px;
+                    top: auto;
+                    left: auto;
+                    padding: 9px 12px;
+                }
+            }
+        `;
+
+        document.head.appendChild(style);
+
+        searchButton = document.createElement("button");
+        searchButton.type = "button";
+        searchButton.className = "aethra-teleport-button";
+        searchButton.textContent = "✧ Teleport";
+        searchButton.title = "Open Global Teleportation (Ctrl + F)";
+        searchButton.addEventListener("click", open);
+
+        overlay = document.createElement("div");
+        overlay.className = "aethra-teleport-overlay";
+
+        const panel = document.createElement("div");
+        panel.className = "aethra-teleport-panel";
+
+        const heading = document.createElement("div");
+        heading.className = "aethra-teleport-heading";
+        heading.textContent = "✧ Global Teleportation";
+
+        const subtitle = document.createElement("div");
+        subtitle.className = "aethra-teleport-subtitle";
+        subtitle.textContent =
+            "Enter a location name to travel there instantly.";
+
+        const searchWrap = document.createElement("div");
+        searchWrap.className = "aethra-teleport-search-wrap";
+
+        searchInput = document.createElement("input");
+        searchInput.type = "search";
+        searchInput.className = "aethra-teleport-input";
+        searchInput.placeholder = "Search locations...";
+        searchInput.autocomplete = "off";
+
+        searchWrap.appendChild(searchInput);
+
+        resultsContainer = document.createElement("div");
+        resultsContainer.className = "aethra-teleport-results";
+
+        statusElement = document.createElement("div");
+        statusElement.className = "aethra-teleport-status";
+
+        const footer = document.createElement("div");
+        footer.className = "aethra-teleport-footer";
+        footer.innerHTML = `
+            <span>ENTER · Teleport</span>
+            <span>ESC · Close</span>
+        `;
+
+        panel.append(
+            heading,
+            subtitle,
+            searchWrap,
+            resultsContainer,
+            statusElement,
+            footer
+        );
+
+        overlay.appendChild(panel);
+        document.body.append(searchButton, overlay);
+
+        overlay.addEventListener("click", event => {
+            if (event.target === overlay) close();
+        });
+
+        searchInput.addEventListener("input", renderResults);
+
+        searchInput.addEventListener("keydown", event => {
+            if (event.key === "Escape") {
+                event.preventDefault();
+                close();
+            }
+
+            if (event.key === "Enter") {
+                event.preventDefault();
+
+                const first = resultsContainer.querySelector(
+                    ".aethra-teleport-result"
+                );
+
+                if (first) first.click();
+            }
+        });
+
+        renderResults();
+    }
+
+    function renderResults() {
+        if (!resultsContainer) return;
+
+        resultsContainer.innerHTML = "";
+
+        const query = searchInput.value;
+        const results = searchLocations(query);
+
+        if (!normalize(query)) {
+            statusElement.textContent =
+                "Try Main Hall, Mansion, Dungeon, Forest or City.";
+            return;
+        }
+
+        if (!results.length) {
+            statusElement.textContent =
+                "No matching location found.";
+            return;
+        }
+
+        statusElement.textContent =
+            results.length + " matching location(s) found.";
+
+        results.forEach(location => {
+            const button = document.createElement("button");
+            button.type = "button";
+            button.className = "aethra-teleport-result";
+
+            const name = document.createElement("span");
+            name.className = "aethra-teleport-result-name";
+            name.textContent = location.name;
+
+            const region = document.createElement("span");
+            region.className = "aethra-teleport-result-region";
+            region.textContent =
+                location.region === "mansion"
+                    ? "MANSION"
+                    : "WORLD LOCATION";
+
+            button.append(name, region);
+
+            button.addEventListener("click", () => {
+                teleportTo(location);
+            });
+
+            resultsContainer.appendChild(button);
+        });
+    }
+
+    function teleportTo(location) {
+        if (!location) return;
+
+        statusElement.textContent =
+            "Opening a teleportation passage...";
+
+        let success = false;
+
+        try {
+            if (location.region === "mansion") {
+                if (ROUTER.getCurrentRegion() === "mansion") {
+                    success = engine.changeRoom(location.id) !== false;
+                } else {
+                    success = ROUTER.enterMansion(location.id) !== false;
+                }
+            } else {
+                if (ROUTER.getCurrentRegion() === "city") {
+                    success = CITY.teleportTo(location.id) !== false;
+                } else {
+                    success = ROUTER.enterCity(location.id) !== false;
+                }
+            }
+        } catch (error) {
+            console.error(
+                "[AETHRA Teleportation] Travel failed:",
+                error
+            );
+            success = false;
+        }
+
+        if (!success) {
+            statusElement.textContent =
+                "Teleportation failed. Please check the destination.";
+            return;
+        }
+
+        close();
+    }
+
+    function open() {
+        createInterface();
+
+        overlay.classList.add("is-open");
+        searchInput.value = "";
+        renderResults();
+
+        window.setTimeout(() => searchInput.focus(), 30);
+    }
+
+    function close() {
+        if (!overlay) return;
+
+        overlay.classList.remove("is-open");
+    }
+
+    function handleShortcut(event) {
+        if (
+            event.ctrlKey &&
+            !event.altKey &&
+            !event.shiftKey &&
+            event.key.toLowerCase() === "f"
+        ) {
+            event.preventDefault();
+            event.stopPropagation();
+            open();
+        }
+
+        if (
+            event.key === "Escape" &&
+            overlay?.classList.contains("is-open")
+        ) {
+            close();
+        }
+    }
+
+    document.addEventListener("keydown", handleShortcut, true);
+
+    createInterface();
+
+    window.AETHRATeleportation = Object.freeze({
+        open,
+        close,
+        search: searchLocations,
+        teleportTo,
+        getDestinations: getAllDestinations
+    });
+
+    console.info("[AETHRA] Global Teleportation initialized.");
+})();
+
+

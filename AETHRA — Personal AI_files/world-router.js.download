@@ -1,0 +1,451 @@
+
+(function () {
+    "use strict";
+
+    // ================================================
+    // AETHRA FANTASY WORLD — WORLD ROUTER
+    // ================================================
+
+    const VERSION = "1.0.0";
+
+    const CITY = window.AETHRAFantasyCity;
+    const CITY_ENGINE = window.AETHRACityEngine;
+    const ROOM_ENGINE = window.AETHRARoomEngine;
+
+    const DEFAULT_CITY_ENTRY = "central-square";
+    const DEFAULT_MANSION_RETURN = "mansionExterior";
+
+    const state = {
+        initialized: false,
+        activeRegion: "mansion",
+        lastCityLocation: DEFAULT_CITY_ENTRY
+    };
+
+    const listeners = new Map();
+
+    // ================================================
+    // EVENTS
+    // ================================================
+
+    function emit(eventName, detail = {}) {
+        const callbacks = listeners.get(eventName);
+
+        if (callbacks) {
+            callbacks.forEach(function (callback) {
+                try {
+                    callback(detail);
+                } catch (error) {
+                    console.error(
+                        "[AETHRA World Router] Event error:",
+                        error
+                    );
+                }
+            });
+        }
+
+        window.dispatchEvent(
+            new CustomEvent("aethraWorld:" + eventName, {
+                detail: detail
+            })
+        );
+    }
+
+    function on(eventName, callback) {
+        if (typeof callback !== "function") {
+            return function () {};
+        }
+
+        if (!listeners.has(eventName)) {
+            listeners.set(eventName, new Set());
+        }
+
+        listeners.get(eventName).add(callback);
+
+        return function () {
+            listeners.get(eventName)?.delete(callback);
+        };
+    }
+
+    // ================================================
+    // DEPENDENCY VALIDATION
+    // ================================================
+
+    function validateDependencies() {
+        if (!CITY) {
+            console.error(
+                "[AETHRA World Router] AETHRAFantasyCity is missing."
+            );
+            return false;
+        }
+
+        if (!CITY_ENGINE) {
+            console.error(
+                "[AETHRA World Router] AETHRACityEngine is missing."
+            );
+            return false;
+        }
+
+        if (!ROOM_ENGINE) {
+            console.error(
+                "[AETHRA World Router] AETHRARoomEngine is missing."
+            );
+            return false;
+        }
+
+        if (typeof CITY.initialize !== "function") {
+            console.error(
+                "[AETHRA World Router] City initialization is unavailable."
+            );
+            return false;
+        }
+
+        if (typeof ROOM_ENGINE.changeRoom !== "function") {
+            console.error(
+                "[AETHRA World Router] Mansion room transitions are unavailable."
+            );
+            return false;
+        }
+
+        return true;
+    }
+
+    // ================================================
+    // LOCATION HELPERS
+    // ================================================
+
+    function getMansionLocationId() {
+        if (typeof ROOM_ENGINE.getCurrentRoomId === "function") {
+            return ROOM_ENGINE.getCurrentRoomId();
+        }
+
+        if (typeof ROOM_ENGINE.getCurrentRoom === "function") {
+            const room = ROOM_ENGINE.getCurrentRoom();
+            return room ? room.id : null;
+        }
+
+        return null;
+    }
+
+    function getMansionLocation() {
+        if (typeof ROOM_ENGINE.getCurrentRoom === "function") {
+            return ROOM_ENGINE.getCurrentRoom();
+        }
+
+        return null;
+    }
+
+    function getCityLocationId() {
+        return CITY.getCurrentLocationId();
+    }
+
+    function getCityLocation() {
+        return CITY.getCurrentLocation();
+    }
+
+    function getActiveLocationId() {
+        if (state.activeRegion === "city") {
+            return getCityLocationId();
+        }
+
+        return getMansionLocationId();
+    }
+
+    function getActiveLocation() {
+        if (state.activeRegion === "city") {
+            return getCityLocation();
+        }
+
+        return getMansionLocation();
+    }
+
+    // ================================================
+    // INITIALIZATION
+    // ================================================
+
+    function initialize() {
+        if (state.initialized) {
+            return true;
+        }
+
+        if (!validateDependencies()) {
+            return false;
+        }
+
+        try {
+            if (!CITY.isInitialized()) {
+                if (!CITY.initialize()) {
+                    return false;
+                }
+            }
+
+            // The Mansion remains the initial active region.
+            CITY.deactivate();
+
+            state.activeRegion = "mansion";
+
+            const currentCityLocation = CITY_ENGINE.getCurrentLocationId();
+
+            if (currentCityLocation) {
+                state.lastCityLocation = currentCityLocation;
+            }
+
+            state.initialized = true;
+
+            emit("ready", {
+                activeRegion: state.activeRegion,
+                mansionLocation: getMansionLocationId(),
+                cityLocation: state.lastCityLocation
+            });
+
+            console.info(
+                "[AETHRA] World Router V" + VERSION + " initialized."
+            );
+
+            return true;
+
+        } catch (error) {
+            console.error(
+                "[AETHRA World Router] Initialization failed:",
+                error
+            );
+
+            return false;
+        }
+    }
+
+    // ================================================
+    // REGION INFORMATION
+    // ================================================
+
+    function getCurrentRegion() {
+        return state.activeRegion;
+    }
+
+    function isInMansion() {
+        return state.activeRegion === "mansion";
+    }
+
+    function isInCity() {
+        return state.activeRegion === "city";
+    }
+
+    function isInitialized() {
+        return state.initialized;
+    }
+
+    // ================================================
+    // ENTER CITY
+    // ================================================
+
+    function enterCity(locationId = DEFAULT_CITY_ENTRY) {
+        if (!state.initialized) {
+            console.warn(
+                "[AETHRA World Router] Initialize the router first."
+            );
+            return false;
+        }
+
+        if (state.activeRegion === "city") {
+            return true;
+        }
+
+        if (!CITY.getLocation(locationId)) {
+            console.warn(
+                "[AETHRA World Router] Unknown City destination:",
+                locationId
+            );
+            return false;
+        }
+
+        const previousRegion = state.activeRegion;
+
+        /*
+         * This is a region handoff.
+         * The physical entrance/exit must be handled by
+         * the renderer or interaction system before calling it.
+         */
+
+        if (!CITY.activate(locationId)) {
+            return false;
+        }
+
+        state.activeRegion = "city";
+        state.lastCityLocation = locationId;
+
+        emit("regionChanged", {
+            previousRegion: previousRegion,
+            currentRegion: "city",
+            locationId: locationId,
+            location: getCityLocation()
+        });
+
+        console.info(
+            "[AETHRA World Router] Entered City:",
+            locationId
+        );
+
+        return true;
+    }
+
+    // ================================================
+    // RETURN TO MANSION
+    // ================================================
+
+    function enterMansion(roomId = DEFAULT_MANSION_RETURN) {
+        if (!state.initialized) {
+            console.warn(
+                "[AETHRA World Router] Initialize the router first."
+            );
+            return false;
+        }
+
+        if (state.activeRegion === "mansion") {
+            return true;
+        }
+
+        if (typeof ROOM_ENGINE.getRoom === "function") {
+            if (!ROOM_ENGINE.getRoom(roomId)) {
+                console.warn(
+                    "[AETHRA World Router] Unknown Mansion room:",
+                    roomId
+                );
+                return false;
+            }
+        }
+
+        const previousCityLocation = getCityLocationId();
+
+        /*
+         * Disable City activity while changing regions.
+         * If the Mansion transition fails, restore City activity.
+         */
+
+        CITY.deactivate();
+
+        const currentRoomId = getMansionLocationId();
+
+        let transitionSucceeded = true;
+
+        if (currentRoomId !== roomId) {
+            try {
+                transitionSucceeded = Boolean(
+                    ROOM_ENGINE.changeRoom(roomId)
+                );
+            } catch (error) {
+                console.error(
+                    "[AETHRA World Router] Mansion transition failed:",
+                    error
+                );
+
+                transitionSucceeded = false;
+            }
+        }
+
+        if (!transitionSucceeded) {
+            CITY.activate(
+                previousCityLocation || state.lastCityLocation
+            );
+
+            return false;
+        }
+
+        const previousRegion = state.activeRegion;
+
+        state.activeRegion = "mansion";
+
+        if (previousCityLocation) {
+            state.lastCityLocation = previousCityLocation;
+        }
+
+        emit("regionChanged", {
+            previousRegion: previousRegion,
+            currentRegion: "mansion",
+            locationId: getMansionLocationId(),
+            location: getMansionLocation()
+        });
+
+        console.info(
+            "[AETHRA World Router] Returned to Mansion:",
+            roomId
+        );
+
+        return true;
+    }
+
+    // ================================================
+    // REGION EVENT SYNCHRONIZATION
+    // ================================================
+
+    window.addEventListener("aethraCity:locationChanged", function (event) {
+        if (state.activeRegion !== "city") return;
+
+        const detail = event.detail || {};
+
+        state.lastCityLocation =
+            detail.currentLocation || state.lastCityLocation;
+
+        emit("locationChanged", {
+            region: "city",
+            locationId: state.lastCityLocation,
+            location: detail.location || getCityLocation(),
+            previousLocation: detail.previousLocation || null,
+            method: detail.method || "walk"
+        });
+    });
+
+    window.addEventListener("roomChanged", function (event) {
+        if (state.activeRegion !== "mansion") return;
+
+        const detail = event.detail || {};
+
+        emit("locationChanged", {
+            region: "mansion",
+            locationId: getMansionLocationId(),
+            location: getMansionLocation(),
+            roomEvent: detail
+        });
+    });
+
+    // ================================================
+    // PUBLIC API
+    // ================================================
+
+    window.AETHRAWorldRouter = Object.freeze({
+        version: VERSION,
+
+        initialize: initialize,
+        on: on,
+
+        getCurrentRegion: getCurrentRegion,
+        getActiveLocation: getActiveLocation,
+        getActiveLocationId: getActiveLocationId,
+
+        isInMansion: isInMansion,
+        isInCity: isInCity,
+        isInitialized: isInitialized,
+
+        enterCity: enterCity,
+        enterMansion: enterMansion
+    });
+
+    // ================================================
+    // START
+    // ================================================
+
+    function startWhenReady() {
+        initialize();
+    }
+
+    if (document.readyState === "loading") {
+        document.addEventListener(
+            "DOMContentLoaded",
+            startWhenReady,
+            { once: true }
+        );
+    } else {
+        startWhenReady();
+    }
+
+})();
+
+

@@ -1,0 +1,224 @@
+"use strict";
+
+(() => {
+    const IMAGE_PATH = "assets/vendor/rooms/";
+
+    const scenes = {
+        // ==============================
+        // PRIVATE ROOMS
+        // ==============================
+
+        privateOffice: {
+            image: IMAGE_PATH + "private-office.png",
+            description: "Your private headquarters and Main Office. Your arrival and return point.",
+            backgroundPosition: "center center"
+        },
+
+        privateBedroom: {
+            image: IMAGE_PATH + "private-bedroom.png",
+            description: "Your private bedroom, featuring your personal royal portrait and hidden Treasury entrance.",
+            backgroundPosition: "center center"
+        },
+
+        privateBathroom: {
+            image: IMAGE_PATH + "private-bathroom.png",
+            description: "Your private bathroom.",
+            backgroundPosition: "center center"
+        },
+
+        personalLibrary: {
+            image: IMAGE_PATH + "personal-library.png",
+            description: "Your private library and reading room.",
+            backgroundPosition: "center center"
+        },
+
+        collectionRoom: {
+            image: IMAGE_PATH + "collection-room.png",
+            description: "Your personal collection of valuable artefacts and treasures.",
+            backgroundPosition: "center center"
+        },
+
+        // ==============================
+        // BASEMENT
+        // ==============================
+
+        treasuryRoom: {
+            image: IMAGE_PATH + "treasury-room.png",
+            description: "Your private underground Treasury, accessible through the concealed fireplace passage in your bedroom.",
+            backgroundPosition: "center center"
+        },
+
+        // ==============================
+        // GROUND FLOOR
+        // ==============================
+
+        kitchen: {
+            image: IMAGE_PATH + "kitchen.png",
+            description: "The mansion kitchen where the household staff prepare meals.",
+            backgroundPosition: "center center"
+        },
+
+        guestRoom1: {
+            image: IMAGE_PATH + "guest-room-1.png",
+            description: "First guest bedroom, with an attached private bathroom.",
+            backgroundPosition: "center center"
+        },
+
+        guestRoom1Bathroom: {
+            image: IMAGE_PATH + "guest-room-1-bathroom.png",
+            description: "The attached private bathroom for Guest Bedroom One, with a toilet, vanity mirror and sink, and a separate shower.",
+            backgroundPosition: "center center"
+        },
+
+        guestRoom2: {
+            image: IMAGE_PATH + "guest-room-2.png",
+            description: "Second guest bedroom, with an attached private bathroom.",
+            backgroundPosition: "center center"
+        },
+
+        guestRoom2Bathroom: {
+            image: IMAGE_PATH + "guest-room-2-bathroom.png",
+            description: "The attached private bathroom for Guest Bedroom Two, with a toilet, vanity mirror and sink, and a separate shower.",
+            backgroundPosition: "center center"
+        },
+
+        diningRoom: {
+            image: IMAGE_PATH + "dining-room.png",
+            description: "The mansion's elegant dining room.",
+            backgroundPosition: "center center"
+        },
+
+        mainHall: {
+            image: IMAGE_PATH + "main-hall.png",
+            description: "The grand central hall, including the main staircase and back entrance to the Indoor Royal Garden.",
+            backgroundPosition: "center center"
+        },
+
+        indoorGarden: {
+            image: IMAGE_PATH + "indoor-garden.png",
+            description: "Your Indoor Royal Garden, featuring a glass conservatory, lush plants, flowers, a fountain, parrots, rabbits and cats.",
+            backgroundPosition: "center center"
+        },
+
+        animeCollectionHall: {
+            image: IMAGE_PATH + "anime-collection-hall.png",
+            description: "The grand central gallery of your Anime Collection Hall, connecting three exhibition wings.",
+            backgroundPosition: "center center"
+        },
+
+        animeCollectionLeftWing: {
+            image: IMAGE_PATH + "anime-collection-left-wing.png",
+            description: "The left exhibition wing of the Anime Collection Hall.",
+            backgroundPosition: "center center"
+        },
+
+        animeCollectionRightWing: {
+            image: IMAGE_PATH + "anime-collection-right-wing.png",
+            description: "The right exhibition wing of the Anime Collection Hall.",
+            backgroundPosition: "center center"
+        },
+
+        animeCollectionRearWing: {
+            image: IMAGE_PATH + "anime-collection-rear-wing.png",
+            description: "The rear exhibition wing of the Anime Collection Hall.",
+            backgroundPosition: "center center"
+        },
+
+        storageRoom: {
+            image: IMAGE_PATH + "storage-room.png",
+            description: "The ground-floor household Storage Room, directly connected to the Main Hall.",
+            backgroundPosition: "center center"
+        },
+
+        mainEntrance: {
+            image: IMAGE_PATH + "main-entrance.png",
+            description: "The mansion's grand main entrance, connecting the Main Hall to the front grounds, Laundry Room and Staff Rest Room.",
+            backgroundPosition: "center center"
+        },
+
+        laundryRoom: {
+            image: IMAGE_PATH + "laundry-room.png",
+            description: "The Royal Laundry and Linen Room, with washing machines, dryers, linen cabinets, folding and ironing counters, and a maid working at the counter.",
+            backgroundPosition: "center center"
+        },
+
+        staffRestRoom: {
+            image: IMAGE_PATH + "staff-rest-room.png",
+            description: "The ground-floor Staff Rest Room, located beside the Main Entrance, with an attached Staff Bathroom.",
+            backgroundPosition: "center center"
+        },
+
+        staffRestBathroom: {
+            image: IMAGE_PATH + "staff-rest-bathroom.png",
+            description: "The compact Staff Bathroom, featuring two enclosed private toilet cubicles, a shared vanity and mirror, and a separate shower enclosure.",
+            backgroundPosition: "center center"
+        },
+
+        // ==============================
+        // UPPER FLOOR
+        // ==============================
+
+        officeCorridor: {
+            image: IMAGE_PATH + "upper-corridor.png",
+            description: "The upper-floor corridor connecting the private rooms.",
+            backgroundPosition: "center center"
+        },
+
+        staircase: {
+            image: IMAGE_PATH + "grand-staircase.png",
+            description: "The grand staircase connecting the ground floor and upper floor.",
+            backgroundPosition: "center center"
+        },
+
+        // ==============================
+        // RECREATION
+        // ==============================
+
+        indoorPool: {
+            image: IMAGE_PATH + "indoor-pool.png",
+            description: "Your private indoor heated swimming pool.",
+            backgroundPosition: "center center"
+        },
+
+        // ==============================
+        // MANSION EXTERIOR
+        // ==============================
+
+        mansionExterior: {
+            image: IMAGE_PATH + "mansion-front.png",
+            description: "The front exterior grounds of your mansion.",
+            backgroundPosition: "center center"
+        },
+
+        mansionLeft: {
+            image: IMAGE_PATH + "mansion-left.png",
+            description: "The left-side mansion grounds, featuring the medieval fantasy village playground.",
+            backgroundPosition: "center center"
+        },
+
+        mansionBack: {
+            image: IMAGE_PATH + "mansion-back.png",
+            description: "The rear mansion grounds and private training dojo, accessible from the Indoor Royal Garden.",
+            backgroundPosition: "center center"
+        },
+
+        mansionRight: {
+            image: IMAGE_PATH + "mansion-right.png",
+            description: "The royal horse stables and carriage area.",
+            backgroundPosition: "center center"
+        }
+    };
+
+    window.AETHRARoomScenes = Object.freeze({
+        get(roomId) {
+            return scenes[roomId] || null;
+        },
+
+        getAll() {
+            return { ...scenes };
+        }
+    });
+
+    console.log("[AETHRA] Mansion room scenes initialized.");
+})();
+

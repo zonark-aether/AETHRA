@@ -1,0 +1,3100 @@
+/* =========================================
+   AETHRA CHAT & CONVERSATION SYSTEM
+========================================= */
+
+const chatBox = document.getElementById("chatBox");
+const userInput = document.getElementById("userInput");
+const sendBtn = document.getElementById("sendBtn");
+
+const menuBtn = document.getElementById("menuBtn");
+const recentsPanel = document.getElementById("recentsPanel");
+const recentsBackdrop = document.getElementById("recentsBackdrop");
+const closeRecentsBtn = document.getElementById("closeRecentsBtn");
+
+const newChatBtn = document.getElementById("newChatBtn");
+const recentChatsList = document.getElementById("recentChatsList");
+const newProjectBtn = document.getElementById("newProjectBtn");
+const projectsList = document.getElementById("projectsList");
+const clearHistoryBtn = document.getElementById("clearHistoryBtn");
+
+const languageSelect = document.getElementById("languageSelect");
+const micBtn = document.getElementById("micBtn");
+
+let currentConversationId = null;
+let currentConversationTitle = "New conversation";
+let currentConversationHasUserMessage = false;
+
+let activeProjectId = null;
+let storageReady = false;
+
+let recognition = null;
+let voiceSessionActive = false;
+
+let pendingMessages = [];
+let isProcessingPending = false;
+
+let messageQueue = Promise.resolve();
+
+
+/* =========================================
+   CLOUD AI CONFIGURATION
+   The API key stays in the secure backend.
+========================================= */
+
+const AETHRA_API_BASE_URL = "http://localhost:3000";
+const AETHRA_API_TIMEOUT_MS = 75000;
+
+
+/* =========================================
+   CHAT DISPLAY
+========================================= */
+
+function scrollToBottom() {
+    requestAnimationFrame(() => {
+        if (!chatBox) return;
+
+        chatBox.scrollTo({
+            top: chatBox.scrollHeight,
+            behavior: "smooth"
+        });
+    });
+}
+
+function clearChatDisplay() {
+    if (chatBox) {
+        chatBox.innerHTML = "";
+    }
+}
+
+function addMessage(text, sender) {
+    if (!chatBox) return;
+
+    const message = document.createElement("div");
+
+    message.classList.add("message", sender);
+    message.textContent = String(text ?? "");
+
+    chatBox.appendChild(message);
+
+    scrollToBottom();
+}
+
+function showEmptyChat() {
+    clearChatDisplay();
+
+    addMessage(
+        "AETHRA's here: Awaiting your command.",
+        "ai"
+    );
+}
+
+
+/* =========================================
+   PENDING MESSAGE SYSTEM
+========================================= */
+
+// Display pending messages for the selected conversation.
+
+async function renderPendingMessages(conversationId) {
+    if (!conversationId || !storageReady || !chatBox) return;
+
+    try {
+        chatBox
+            .querySelectorAll(".pending-message")
+            .forEach(element => element.remove());
+
+        const allPending =
+            await AethraStorage.getPendingMessages();
+
+        pendingMessages = allPending.filter(
+            message => message.conversationId === conversationId
+        );
+
+        pendingMessages.forEach(pending => {
+            const pendingElement = document.createElement("div");
+
+            pendingElement.className =
+                "message pending-message";
+
+            pendingElement.dataset.pendingId = String(pending.id);
+
+            const messageText = document.createElement("p");
+
+            messageText.textContent =
+                "Pending — waiting for the cloud AI connection: " +
+                pending.text;
+
+            const removeButton = document.createElement("button");
+
+            removeButton.type = "button";
+            removeButton.textContent = "Remove";
+
+            removeButton.addEventListener("click", async () => {
+                try {
+                    await AethraStorage.deletePendingMessage(
+                        pending.id
+                    );
+
+                    pendingElement.remove();
+
+                    pendingMessages = pendingMessages.filter(
+                        item => item.id !== pending.id
+                    );
+                } catch (error) {
+                    console.error(
+                        "Could not remove pending message:",
+                        error
+                    );
+                }
+            });
+
+            pendingElement.appendChild(messageText);
+            pendingElement.appendChild(removeButton);
+
+            chatBox.appendChild(pendingElement);
+        });
+
+        scrollToBottom();
+    } catch (error) {
+        console.error(
+            "Could not load pending messages:",
+            error
+        );
+    }
+}
+
+
+// Save an unanswered message to the pending queue.
+
+async function saveMessageAsPending(
+    text,
+    conversationId = currentConversationId
+) {
+    if (!conversationId || !storageReady) {
+        console.error("Cannot save pending message.");
+        return false;
+    }
+
+    try {
+        await AethraStorage.savePendingMessage(
+            conversationId,
+            text
+        );
+
+        if (currentConversationId === conversationId) {
+            await renderPendingMessages(conversationId);
+        }
+
+        return true;
+    } catch (error) {
+        console.error(
+            "Pending message save failed:",
+            error
+        );
+
+        return false;
+    }
+}
+
+
+/* =========================================
+   CONVERSATION TITLE
+========================================= */
+
+function generateConversationTitle(text) {
+    const cleaned = String(text || "")
+        .replace(/\s+/g, " ")
+        .trim();
+
+    if (!cleaned) {
+        return "New conversation";
+    }
+
+    if (cleaned.length > 38) {
+        return cleaned.substring(0, 38) + "...";
+    }
+
+    return cleaned;
+}
+
+
+/* =========================================
+   CONVERSATION CONTEXT
+========================================= */
+
+let aethraConversationContext = [];
+
+function clearAethraContext() {
+    aethraConversationContext = [];
+}
+
+function addAethraContext(role, text) {
+    aethraConversationContext.push({
+        role,
+        text: String(text || "").trim()
+    });
+
+    if (aethraConversationContext.length > 12) {
+        aethraConversationContext =
+            aethraConversationContext.slice(-12);
+    }
+}
+
+function rememberAethraTurn(role, text) {
+    addAethraContext(role, text);
+}
+
+function loadAethraConversationContext(messages) {
+    clearAethraContext();
+
+    (Array.isArray(messages) ? messages : []).forEach(message => {
+        addAethraContext(
+            message.sender === "user" ? "user" : "assistant",
+            message.text
+        );
+    });
+}
+// The current user's message is already saved before this function
+// is called. Exclude that final message to avoid sending it twice.
+
+async function getPendingConversationContext(pending) {
+    const messages = await AethraStorage.getMessages(
+        pending.conversationId
+    );
+
+    const relevantMessages = (
+        Array.isArray(messages) ? messages : []
+    ).filter(
+        message =>
+            message.sender === "user" ||
+            message.sender === "ai"
+    );
+
+    const previousMessages = relevantMessages.slice(0, -1);
+
+    return previousMessages.slice(-12).map(message => ({
+        role: message.sender === "user"
+            ? "user"
+            : "assistant",
+
+        content: String(message.text || "")
+    }));
+}
+
+
+/* =========================================
+   STORAGE INITIALIZATION
+========================================= */
+
+async function initializeAethra() {
+    try {
+        const result = await AethraStorage.init();
+
+        if (typeof refreshAethraKnowledge === "function") {
+            await refreshAethraKnowledge();
+        }
+
+        if (!result || !result.success) {
+            storageReady = false;
+
+            console.error(
+                "AETHRA could not initialize storage.",
+                result ? result.error : "No initialization result."
+            );
+
+            addMessage(
+                "Storage is unavailable. Your messages may not be saved.",
+                "ai"
+            );
+
+            return;
+        }
+
+        storageReady = true;
+
+        await initializeProductivity();
+
+        console.log(
+            "AETHRA database initialized:",
+            result
+        );
+
+        await renderRecentConversations();
+        await renderProjects();
+
+        const conversations =
+            await AethraStorage.getAllConversations();
+
+        if (conversations.length > 0) {
+            await openConversation(conversations[0].id);
+        } else {
+            showEmptyChat();
+        }
+
+        // Process saved AI-dependent messages when possible.
+        processPendingMessages();
+
+    } catch (error) {
+        storageReady = false;
+
+        console.error(
+            "AETHRA initialization failed:",
+            error
+        );
+
+        addMessage(
+            "AETHRA could not initialize local storage. Please check the browser console.",
+            "ai"
+        );
+    }
+}
+
+
+/* =========================================
+   CREATE NEW CONVERSATION
+========================================= */
+
+async function startNewConversation() {
+    if (!storageReady) {
+        alert("AETHRA storage is not ready yet.");
+        return;
+    }
+
+    try {
+        const conversation =
+            await AethraStorage.createConversation(
+                "New conversation"
+            );
+
+        currentConversationId = conversation.id;
+        currentConversationTitle = conversation.title;
+        currentConversationHasUserMessage = false;
+
+        clearAethraContext();
+        showEmptyChat();
+
+        await renderRecentConversations();
+
+        closeRecents();
+
+        if (userInput) {
+            userInput.focus();
+        }
+    } catch (error) {
+        console.error(
+            "Could not create conversation:",
+            error
+        );
+
+        alert(
+            "AETHRA could not create a new conversation."
+        );
+    }
+}
+
+if (newChatBtn) {
+    newChatBtn.addEventListener(
+        "click",
+        startNewConversation
+    );
+}
+
+
+/* =========================================
+   SAVE CHAT MESSAGE
+========================================= */
+
+async function saveChatMessage(text, sender) {
+    if (!storageReady) {
+        console.warn(
+            "Message was not saved: storage unavailable."
+        );
+
+        return;
+    }
+
+    try {
+        if (!currentConversationId) {
+            const conversation =
+                await AethraStorage.createConversation();
+
+            currentConversationId = conversation.id;
+            currentConversationTitle = conversation.title;
+            currentConversationHasUserMessage = false;
+        }
+
+        await AethraStorage.saveMessage(
+            currentConversationId,
+            text,
+            sender
+        );
+
+        await renderRecentConversations();
+    } catch (error) {
+        console.error(
+            "Message saving error:",
+            error
+        );
+    }
+}
+
+
+/* =========================================
+   CAPABILITY & LIMITATION REGISTRY
+   Keep this list accurate whenever features change.
+========================================= */
+
+function getAethraCapabilityResponse(input) {
+    const question = String(input || "")
+        .toLowerCase()
+        .replace(/\s+/g, " ")
+        .trim();
+
+    const asksAboutCapabilities =
+        /\bwhat\s+(?:all\s+)?(?:can|could)\s+you\b/.test(question) ||
+        /\bwhat\s+(?:things|stuff|tasks|work)\s+(?:can|could)\s+you\s+(?:do|make|create)\b/.test(question) ||
+        /\b(?:list|show|tell|explain|describe)\s+(?:me\s+)?(?:your|all\s+your|aethra'?s)?\s*(?:capabilities|abilities|features)\b/.test(question) ||
+        /\bwhat\s+are\s+your\s+(?:capabilities|abilities|features)\b/.test(question) ||
+        /\bwhat\s+can\s+you\s+(?:make|create|help\s+me\s+with)\b/.test(question);
+
+    if (!asksAboutCapabilities) return null;
+
+    return "I can chat using my local intelligence and connected cloud AI, remember information through my memory features, perform calculations, manage notes, tasks, schedule events and documents, organize conversations into projects, and use supported AETHRA interface and device commands. Some advanced or live-information features still depend on connected services and permissions.";
+}
+
+
+/* =========================================
+   NETWORK STATUS
+========================================= */
+
+window.addEventListener("online", () => {
+    console.info("AETHRA: Internet connection restored.");
+    processPendingMessages();
+});
+
+window.addEventListener("offline", () => {
+    console.info("AETHRA: Device is offline.");
+});
+
+
+/* =========================================
+   LOCAL TIME & DATE HELPERS
+========================================= */
+
+function getLocalTimeString() {
+    return new Date().toLocaleTimeString([], {
+        hour: "2-digit",
+        minute: "2-digit"
+    });
+}
+
+function getLocalDateString() {
+    return new Date().toLocaleDateString([], {
+        weekday: "long",
+        year: "numeric",
+        month: "long",
+        day: "numeric"
+    });
+}
+/* =========================================
+   LOCAL CALCULATOR
+========================================= */
+
+function calculateAethraExpression(input) {
+    const original = String(input || "").trim();
+
+    if (!original) return null;
+
+    let expression = original
+        .replace(/,/g, "")
+        .replace(/[×]/g, "*")
+        .replace(/[÷]/g, "/")
+        .replace(/[−]/g, "-")
+        .replace(/\bmultiplied by\b/gi, "*")
+        .replace(/\bdivided by\b/gi, "/")
+        .replace(/\bplus\b/gi, "+")
+        .replace(/\bminus\b/gi, "-")
+        .replace(/\bmodulo\b/gi, "%")
+        .replace(/\bmod\b/gi, "%")
+        .replace(/\bto the power of\b/gi, "**")
+        .replace(/\bsquared\b/gi, "**2")
+        .replace(/\bcubed\b/gi, "**3")
+        .trim();
+
+    expression = expression
+        .replace(/^what is\s+/i, "")
+        .replace(/^calculate\s+/i, "")
+        .replace(/^solve\s+/i, "")
+        .replace(/^compute\s+/i, "")
+        .replace(/\?+$/g, "")
+        .trim();
+
+    const calculationIntent =
+        /^(?:[-+]?\d|[\[(])/.test(expression) ||
+        /\b(?:calculate|compute|solve|what is)\b/i.test(original);
+
+    if (!calculationIntent) return null;
+
+    const allowedCharacters = /^[0-9+\-*/().%\s]+$/;
+
+    if (!allowedCharacters.test(expression)) return null;
+    if (!/[0-9]/.test(expression)) return null;
+
+    try {
+        // Only arithmetic characters are permitted by the whitelist.
+        const result = Function(
+            '"use strict"; return (' + expression + ');'
+        )();
+
+        if (
+            typeof result !== "number" ||
+            !Number.isFinite(result)
+        ) {
+            return {
+                handled: true,
+                success: false,
+                text: "That calculation does not produce a valid finite number."
+            };
+        }
+
+        return {
+            handled: true,
+            success: true,
+            value: result,
+            text: Number(result.toPrecision(12)).toString()
+        };
+    } catch {
+        return null;
+    }
+}
+
+
+/* =========================================
+   PROCESS OFFLINE PENDING MESSAGES
+========================================= */
+
+async function processPendingMessages() {
+    if (
+        !storageReady ||
+        isProcessingPending ||
+        !navigator.onLine
+    ) {
+        return;
+    }
+
+    isProcessingPending = true;
+
+    try {
+        const allPending =
+            await AethraStorage.getPendingMessages();
+
+        if (
+            !Array.isArray(allPending) ||
+            allPending.length === 0
+        ) {
+            return;
+        }
+
+        // Oldest messages are always processed first.
+        allPending.sort((a, b) =>
+            Number(a.createdAt || a.id || 0) -
+            Number(b.createdAt || b.id || 0)
+        );
+
+        for (const pending of allPending) {
+            if (!navigator.onLine) break;
+
+            let reply = "";
+
+            const isMemoryRequest =
+                typeof isAethraMemoryCommand === "function" &&
+                isAethraMemoryCommand(pending.text);
+
+            let localResult = null;
+
+            if (typeof getAethraResponse === "function") {
+                localResult = await getAethraResponse(
+                    pending.text
+                );
+            }
+
+            if (
+                localResult &&
+                localResult.answered !== false &&
+                typeof localResult.text === "string"
+            ) {
+                reply = localResult.text;
+
+            } else if (isMemoryRequest) {
+                // Personal-memory commands must remain local.
+                break;
+
+            } else if (
+                typeof isLiveInformationRequest === "function" &&
+                isLiveInformationRequest(pending.text)
+            ) {
+                // Keep live-information requests queued until
+                // an appropriate live-information source exists.
+                break;
+
+            } else {
+                const history =
+                    await AethraStorage.getMessages(
+                        pending.conversationId
+                    );
+
+                const relevantHistory = (
+                    Array.isArray(history) ? history : []
+                ).filter(
+                    message =>
+                        message.sender === "user" ||
+                        message.sender === "ai"
+                );
+
+                // The pending question is already in the history.
+                // Exclude it so the cloud receives it only once.
+                const priorTurns = relevantHistory
+                    .slice(0, -1)
+                    .slice(-12)
+                    .map(message => ({
+                        role: message.sender === "user"
+                            ? "user"
+                            : "assistant",
+
+                        content: String(message.text || "")
+                    }));
+
+                const cloudResult =
+                    await requestAethraCloudResponse(
+                        pending.text,
+                        priorTurns
+                    );
+
+                if (!cloudResult || !cloudResult.success) {
+                    console.warn(
+                        "AETHRA pending queue paused at its oldest unsent message.",
+                        cloudResult
+                    );
+
+                    break;
+                }
+
+                reply = cloudResult.reply;
+            }
+
+            await AethraStorage.saveMessage(
+                pending.conversationId,
+                "AETHRA: " + reply,
+                "ai"
+            );
+
+            await AethraStorage.deletePendingMessage(
+                pending.id
+            );
+
+            if (
+                currentConversationId === pending.conversationId
+            ) {
+                addAethraContext("assistant", reply);
+                addMessage("AETHRA: " + reply, "ai");
+                speakText(reply);
+            }
+        }
+
+        if (currentConversationId) {
+            await renderPendingMessages(
+                currentConversationId
+            );
+        }
+
+        await renderRecentConversations();
+
+    } catch (error) {
+        console.error(
+            "AETHRA pending message processing failed:",
+            error
+        );
+    } finally {
+        isProcessingPending = false;
+    }
+}
+
+
+/* =========================================
+   CLOUD RETRY TRIGGERS
+========================================= */
+
+window.addEventListener("focus", () => {
+    processPendingMessages();
+});
+
+document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) {
+        processPendingMessages();
+    }
+});
+
+
+/* =========================================
+   SEND MESSAGE
+========================================= */
+
+async function sendMessage() {
+    if (!userInput) return;
+
+    const text = userInput.value.trim();
+
+    if (!text) return;
+
+    if (!storageReady) {
+        alert("Please wait until AETHRA storage is ready.");
+        return;
+    }
+
+    userInput.value = "";
+
+    addMessage("You: " + text, "user");
+
+    // Keep messages processing in their original order.
+    messageQueue = messageQueue
+        .catch(error => {
+            console.error(
+                "Previous AETHRA message task failed:",
+                error
+            );
+        })
+        .then(async () => {
+            let typing = null;
+
+            try {
+                // Ensure a conversation exists.
+                if (!currentConversationId) {
+                    const conversation =
+                        await AethraStorage.createConversation(
+                            "New conversation"
+                        );
+
+                    currentConversationId = conversation.id;
+                    currentConversationTitle = conversation.title;
+                    currentConversationHasUserMessage = false;
+                }
+
+                const messageConversationId =
+                    currentConversationId;
+
+                // Save the user's message to the correct conversation.
+                await AethraStorage.saveMessage(
+                    messageConversationId,
+                    "You: " + text,
+                    "user"
+                );
+
+                await renderRecentConversations();
+
+                rememberAethraTurn("user", text);
+
+                // Generate the conversation title.
+                if (!currentConversationHasUserMessage) {
+                    currentConversationTitle =
+                        generateConversationTitle(text);
+
+                    currentConversationHasUserMessage = true;
+
+                    await AethraStorage.renameConversation(
+                        messageConversationId,
+                        currentConversationTitle
+                    );
+
+                    await renderRecentConversations();
+                }
+
+                // Show the thinking indicator.
+                typing = document.createElement("div");
+                typing.classList.add("typing");
+                typing.textContent = "AETHRA is thinking...";
+
+                if (chatBox) {
+                    chatBox.appendChild(typing);
+                    scrollToBottom();
+                }
+
+                await new Promise(resolve =>
+                    setTimeout(resolve, 350)
+                );
+
+                let result = null;
+
+                const isMemoryRequest =
+                    typeof isAethraMemoryCommand === "function" &&
+                    isAethraMemoryCommand(text);
+
+                // AETHRA interface and desktop application commands.
+                // Process locally before device or cloud commands.
+                const appCommandResult =
+                    !isMemoryRequest &&
+                    window.AETHRAAppControl &&
+                    typeof window.AETHRAAppControl.process === "function"
+                        ? await window.AETHRAAppControl.process(text)
+                        : null;
+
+                if (
+                    appCommandResult &&
+                    appCommandResult.handled
+                ) {
+                    result = {
+                        answered: true,
+
+                        text: String(
+                            appCommandResult.message ||
+                            (
+                                appCommandResult.success
+                                    ? "Your command has been completed."
+                                    : "I couldn't complete that command."
+                            )
+                        ),
+
+                        source: "app-command"
+                    };
+
+                } else {
+
+                    // Process older queued messages before a new cloud request.
+                    await processPendingMessages();
+
+                    // Device commands are handled locally.
+                    const deviceCommandResult =
+                        !isMemoryRequest &&
+                        window.AETHRADeviceCommand &&
+                        typeof window.AETHRADeviceCommand.process === "function"
+                            ? await window.AETHRADeviceCommand.process(text)
+                            : null;
+
+                    if (
+                        deviceCommandResult &&
+                        deviceCommandResult.handled
+                    ) {
+                        result = {
+                            answered: true,
+                            text: deviceCommandResult.text,
+                            source: "device-command"
+                        };
+
+                    } else if (isMemoryRequest) {
+                        // Personal memory remains local.
+                        result = await getAethraResponse(text);
+
+                    } else {
+                        // Check AETHRA's local capability registry.
+                        const capabilityResponse =
+                            getAethraCapabilityResponse(text);
+
+                        if (capabilityResponse) {
+                            result = {
+                                answered: true,
+                                text: capabilityResponse
+                            };
+
+                        } else {
+                            // Try AETHRA's Intelligence Engine first.
+                            result = await getAethraResponse(text);
+
+                            // Use the dedicated calculator only if
+                            // the Intelligence Engine cannot answer.
+                            if (
+                                (!result || result.answered === false) &&
+                                window.AethraCalculator &&
+                                typeof window.AethraCalculator.process === "function"
+                            ) {
+                                const calculatorResult =
+                                    window.AethraCalculator.process(text);
+
+                                if (
+                                    calculatorResult &&
+                                    calculatorResult.answered !== false
+                                ) {
+                                    result = calculatorResult;
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Normalize local response strings.
+                if (typeof result === "string") {
+                    result = {
+                        answered: true,
+                        text: result
+                    };
+                }
+
+                if (
+                    !result ||
+                    typeof result.text !== "string"
+                ) {
+                    result = {
+                        answered: false,
+                        text: "I couldn't generate a reliable answer to that yet, My Lord."
+                    };
+                }
+
+                /*
+                   CLOUD FALLBACK
+
+                   Only unanswered, non-memory requests go to cloud AI.
+                   Known local answers, calculator results and personal
+                   memory operations remain inside AETHRA.
+                */
+
+                const isLiveDataRequest =
+                    typeof isLiveInformationRequest === "function" &&
+                    isLiveInformationRequest(text);
+
+                if (
+                    result.answered === false &&
+                    !isMemoryRequest &&
+                    !isLiveDataRequest
+                ) {
+                    // Previous turns only; the current question is excluded.
+                    const priorTurns =
+                        await getPendingConversationContext({
+                            conversationId: messageConversationId,
+                            text
+                        });
+
+                    // Never allow a newer cloud request to overtake
+                    // an older saved request.
+                    const olderPendingMessages =
+                        await AethraStorage.getPendingMessages();
+
+                    if (
+                        Array.isArray(olderPendingMessages) &&
+                        olderPendingMessages.length > 0
+                    ) {
+                        const saved = await saveMessageAsPending(
+                            text,
+                            messageConversationId
+                        );
+
+                        result = {
+                            answered: true,
+
+                            text: saved
+                                ? "I still have an older question waiting for my cloud AI connection, My Lord. I've placed this question behind it and will process them in the original order."
+                                : "I couldn't reach my cloud AI connection while an older request is still waiting, My Lord. Your message remains saved in this conversation.",
+
+                            source: "cloud-queued-behind-older"
+                        };
+
+                    } else {
+                        const cloudResult =
+                            await requestAethraCloudResponse(
+                                text,
+                                priorTurns
+                            );
+
+                        if (cloudResult.success) {
+                            result = {
+                                answered: true,
+                                text: cloudResult.reply,
+                                source: "cloud"
+                            };
+
+                        } else if (cloudResult.retryable) {
+                            const saved =
+                                await saveMessageAsPending(
+                                    text,
+                                    messageConversationId
+                                );
+
+                            result = {
+                                answered: true,
+
+                                text: getAethraCloudFailureMessage(
+                                    cloudResult,
+                                    saved
+                                ),
+
+                                source: "cloud-unavailable"
+                            };
+
+                        } else {
+                            result = {
+                                answered: true,
+
+                                text: getAethraCloudFailureMessage(
+                                    cloudResult,
+                                    false
+                                ),
+
+                                source: "cloud-error"
+                            };
+                        }
+                    }
+                }
+
+                const response = result.text;
+
+                if (typing) {
+                    typing.remove();
+                    typing = null;
+                }
+
+                rememberAethraTurn("assistant", response);
+
+                // Save the assistant response in the same conversation.
+                await AethraStorage.saveMessage(
+                    messageConversationId,
+                    "AETHRA: " + response,
+                    "ai"
+                );
+
+                await renderRecentConversations();
+
+                // Only update and speak in the conversation still open.
+                if (
+                    currentConversationId === messageConversationId
+                ) {
+                    addMessage("AETHRA: " + response, "ai");
+                    speakText(response);
+                }
+
+            } catch (error) {
+                if (typing) {
+                    typing.remove();
+                }
+
+                console.error(
+                    "Message processing error:",
+                    error
+                );
+
+                addMessage(
+                    "I encountered a problem processing that message. Your original message remains in the conversation history.",
+                    "ai"
+                );
+            }
+        });
+}
+
+/* =========================================
+   SEND BUTTON & ENTER KEY
+========================================= */
+
+if (sendBtn) {
+    sendBtn.addEventListener("click", sendMessage);
+}
+
+if (userInput) {
+    userInput.addEventListener("keydown", function(event) {
+        if (event.key === "Enter" && !event.shiftKey) {
+            event.preventDefault();
+            sendMessage();
+        }
+    });
+}
+
+
+/* =========================================
+   OPEN PREVIOUS CONVERSATION
+========================================= */
+
+async function openConversation(conversationId) {
+    if (!storageReady) return;
+
+    try {
+        const conversations =
+            await AethraStorage.getAllConversations();
+
+        const conversation = conversations.find(
+            item => item.id === conversationId
+        );
+
+        if (!conversation) return;
+
+        currentConversationId = conversation.id;
+        currentConversationTitle = conversation.title;
+
+        const messages = await AethraStorage.getMessages(
+            conversationId
+        );
+
+        loadAethraConversationContext(messages);
+
+        currentConversationHasUserMessage = messages.some(
+            message => message.sender === "user"
+        );
+
+        clearChatDisplay();
+
+        if (messages.length === 0) {
+            showEmptyChat();
+        } else {
+            messages.forEach(message => {
+                addMessage(
+                    message.text,
+                    message.sender
+                );
+            });
+        }
+
+        await renderPendingMessages(conversationId);
+        await renderRecentConversations();
+
+        closeRecents();
+
+    } catch (error) {
+        console.error(
+            "Could not open conversation:",
+            error
+        );
+    }
+}
+
+
+/* =========================================
+   RECENT CONVERSATIONS LIST
+========================================= */
+
+async function renderRecentConversations() {
+    if (!storageReady || !recentChatsList) return;
+
+    try {
+        // Project view takes priority.
+        if (activeProjectId !== null) {
+            await renderProjectConversations(
+                activeProjectId
+            );
+
+            return;
+        }
+
+        const conversations =
+            await AethraStorage.getAllConversations();
+
+        const projects =
+            await AethraStorage.getAllProjects();
+
+        recentChatsList.innerHTML = "";
+
+        if (conversations.length === 0) {
+            const empty = document.createElement("p");
+
+            empty.className = "empty-history";
+            empty.textContent =
+                "Your conversations will appear here.";
+
+            recentChatsList.appendChild(empty);
+
+            return;
+        }
+
+        conversations.forEach(conversation => {
+            const item = document.createElement("div");
+
+            item.className = "recent-chat-item";
+
+            if (
+                conversation.id === currentConversationId
+            ) {
+                item.classList.add("active");
+            }
+
+            // Open conversation button.
+            const openButton =
+                document.createElement("button");
+
+            openButton.type = "button";
+            openButton.className = "recent-chat-open";
+            openButton.textContent = conversation.title;
+
+            openButton.addEventListener("click", () => {
+                openConversation(conversation.id);
+            });
+
+            // Project assignment selector.
+            const projectSelect =
+                document.createElement("select");
+
+            projectSelect.className =
+                "conversation-project-select";
+
+            projectSelect.setAttribute(
+                "aria-label",
+                "Assign conversation to a project"
+            );
+
+            const unassignedOption =
+                document.createElement("option");
+
+            unassignedOption.value = "";
+            unassignedOption.textContent = "No project";
+
+            projectSelect.appendChild(unassignedOption);
+
+            projects.forEach(project => {
+                const option =
+                    document.createElement("option");
+
+                option.value = project.id;
+                option.textContent = project.name;
+
+                projectSelect.appendChild(option);
+            });
+
+            projectSelect.value =
+                conversation.projectId || "";
+                            projectSelect.addEventListener(
+                "change",
+                async () => {
+                    try {
+                        await AethraStorage.assignConversation(
+                            conversation.id,
+                            projectSelect.value || null
+                        );
+
+                        await renderRecentConversations();
+                        await renderProjects();
+
+                    } catch (error) {
+                        console.error(
+                            "Could not assign conversation:",
+                            error
+                        );
+
+                        alert(
+                            "Could not update the project assignment."
+                        );
+                    }
+                }
+            );
+
+            // Delete conversation button.
+            const deleteButton =
+                document.createElement("button");
+
+            deleteButton.type = "button";
+            deleteButton.className = "recent-chat-delete";
+            deleteButton.textContent = "×";
+
+            deleteButton.setAttribute(
+                "aria-label",
+                "Delete " + conversation.title
+            );
+
+            deleteButton.addEventListener(
+                "click",
+                async event => {
+                    event.stopPropagation();
+
+                    const confirmed = confirm(
+                        "Delete this conversation?\n\n" +
+                        conversation.title +
+                        "\n\nThis cannot be undone."
+                    );
+
+                    if (!confirmed) return;
+
+                    await deleteOneConversation(
+                        conversation.id
+                    );
+                }
+            );
+
+            item.appendChild(openButton);
+            item.appendChild(projectSelect);
+            item.appendChild(deleteButton);
+
+            recentChatsList.appendChild(item);
+        });
+
+    } catch (error) {
+        console.error(
+            "Could not load Recents:",
+            error
+        );
+    }
+}
+
+
+/* =========================================
+   DELETE ONE CONVERSATION
+========================================= */
+
+async function deleteOneConversation(conversationId) {
+    try {
+        await AethraStorage.deleteConversation(
+            conversationId
+        );
+
+        if (currentConversationId === conversationId) {
+            currentConversationId = null;
+            currentConversationTitle = "New conversation";
+            currentConversationHasUserMessage = false;
+
+            clearAethraContext();
+
+            const remaining =
+                await AethraStorage.getAllConversations();
+
+            if (remaining.length > 0) {
+                await openConversation(remaining[0].id);
+            } else {
+                showEmptyChat();
+            }
+        }
+
+        await renderRecentConversations();
+        await renderProjects();
+
+    } catch (error) {
+        console.error(
+            "Could not delete conversation:",
+            error
+        );
+
+        alert(
+            "AETHRA could not delete this conversation."
+        );
+    }
+}
+
+
+/* =========================================
+   CLEAR ALL CONVERSATION HISTORY
+========================================= */
+
+if (clearHistoryBtn) {
+    clearHistoryBtn.addEventListener(
+        "click",
+        async function() {
+            if (!storageReady) return;
+
+            const confirmed = confirm(
+                "Are you sure you want to delete ALL conversations?\n\n" +
+                "This action cannot be undone."
+            );
+
+            if (!confirmed) return;
+
+            try {
+                const conversations =
+                    await AethraStorage.getAllConversations();
+
+                for (const conversation of conversations) {
+                    await AethraStorage.deleteConversation(
+                        conversation.id
+                    );
+                }
+
+                currentConversationId = null;
+                currentConversationTitle = "New conversation";
+                currentConversationHasUserMessage = false;
+
+                clearAethraContext();
+                showEmptyChat();
+
+                await renderRecentConversations();
+                await renderProjects();
+
+                alert("Conversation history cleared.");
+
+            } catch (error) {
+                console.error(
+                    "Could not clear history:",
+                    error
+                );
+
+                alert(
+                    "AETHRA could not clear the history."
+                );
+            }
+        }
+    );
+}
+
+
+/* =========================================
+   PROJECTS
+========================================= */
+
+async function renderProjects() {
+    if (!storageReady || !projectsList) return;
+
+    try {
+        const projects =
+            await AethraStorage.getAllProjects();
+
+        const conversations =
+            await AethraStorage.getAllConversations();
+
+        projectsList.innerHTML = "";
+
+        if (projects.length === 0) {
+            const empty = document.createElement("p");
+
+            empty.className = "empty-history";
+            empty.textContent =
+                "Your projects will appear here.";
+
+            projectsList.appendChild(empty);
+
+            return;
+        }
+
+        projects.forEach(project => {
+            const item = document.createElement("div");
+
+            item.className = "project-item";
+
+            const count = conversations.filter(
+                conversation =>
+                    conversation.projectId === project.id
+            ).length;
+
+            const openButton =
+                document.createElement("button");
+
+            openButton.type = "button";
+            openButton.className = "project-open-btn";
+
+            openButton.textContent =
+                "📁 " + project.name + " (" + count + ")";
+
+            openButton.addEventListener(
+                "click",
+                () => openProject(project.id)
+            );
+
+            const renameButton =
+                document.createElement("button");
+
+            renameButton.type = "button";
+            renameButton.className = "project-rename-btn";
+            renameButton.textContent = "✎";
+            renameButton.title = "Rename project";
+
+            renameButton.addEventListener(
+                "click",
+                async () => {
+                    const newName = prompt(
+                        "Enter the new project name:",
+                        project.name
+                    );
+
+                    if (!newName || !newName.trim()) return;
+
+                    try {
+                        await AethraStorage.renameProject(
+                            project.id,
+                            newName.trim()
+                        );
+
+                        await renderProjects();
+
+                        if (activeProjectId === project.id) {
+                            await renderProjectConversations(
+                                                                project.id
+                            );
+                        }
+
+                    } catch (error) {
+                        console.error(
+                            "Project rename failed:",
+                            error
+                        );
+
+                        alert(
+                            "Could not rename this project."
+                        );
+                    }
+                }
+            );
+
+            const deleteButton =
+                document.createElement("button");
+
+            deleteButton.type = "button";
+            deleteButton.className = "project-delete-btn";
+            deleteButton.textContent = "✕";
+            deleteButton.title = "Delete project";
+
+            deleteButton.addEventListener(
+                "click",
+                async () => {
+                    const confirmed = confirm(
+                        "Delete project '" + project.name + "'?\n\n" +
+                        "Its conversations will NOT be deleted. " +
+                        "They will become unassigned."
+                    );
+
+                    if (!confirmed) return;
+
+                    try {
+                        await AethraStorage.deleteProject(
+                            project.id
+                        );
+
+                        if (activeProjectId === project.id) {
+                            activeProjectId = null;
+
+                            await renderRecentConversations();
+                        }
+
+                        await renderProjects();
+
+                    } catch (error) {
+                        console.error(
+                            "Project deletion failed:",
+                            error
+                        );
+
+                        alert(
+                            "Could not delete this project."
+                        );
+                    }
+                }
+            );
+
+            item.appendChild(openButton);
+            item.appendChild(renameButton);
+            item.appendChild(deleteButton);
+
+            projectsList.appendChild(item);
+        });
+
+    } catch (error) {
+        console.error(
+            "Could not load projects:",
+            error
+        );
+    }
+}
+
+
+async function openProject(projectId) {
+    activeProjectId = projectId;
+
+    await renderProjectConversations(projectId);
+}
+
+
+async function renderProjectConversations(projectId) {
+    if (!storageReady || !recentChatsList) return;
+
+    try {
+        const projects =
+            await AethraStorage.getAllProjects();
+
+        const project = projects.find(
+            item => item.id === projectId
+        );
+
+        if (!project) {
+            activeProjectId = null;
+
+            await renderRecentConversations();
+
+            return;
+        }
+
+        const conversations =
+            await AethraStorage.getAllConversations();
+
+        const projectConversations =
+            conversations.filter(
+                item => item.projectId === projectId
+            );
+
+        recentChatsList.innerHTML = "";
+
+        const backButton =
+            document.createElement("button");
+
+        backButton.type = "button";
+        backButton.className = "recent-chat-open";
+        backButton.textContent = "← Back to Recents";
+
+        backButton.addEventListener(
+            "click",
+            async () => {
+                activeProjectId = null;
+
+                await renderRecentConversations();
+            }
+        );
+
+        recentChatsList.appendChild(backButton);
+
+        const heading = document.createElement("p");
+
+        heading.className = "empty-history";
+        heading.textContent = "📁 " + project.name;
+
+        recentChatsList.appendChild(heading);
+
+        if (projectConversations.length === 0) {
+            const empty = document.createElement("p");
+
+            empty.className = "empty-history";
+            empty.textContent =
+                "No conversations in this project yet.";
+
+            recentChatsList.appendChild(empty);
+
+            return;
+        }
+
+        projectConversations.forEach(conversation => {
+            const item = document.createElement("div");
+
+            item.className = "recent-chat-item";
+
+            const openButton =
+                document.createElement("button");
+
+            openButton.type = "button";
+            openButton.className = "recent-chat-open";
+            openButton.textContent = conversation.title;
+
+            openButton.addEventListener(
+                "click",
+                () => openConversation(conversation.id)
+            );
+
+            item.appendChild(openButton);
+            recentChatsList.appendChild(item);
+        });
+
+    } catch (error) {
+        console.error(
+            "Could not open project:",
+            error
+        );
+    }
+}
+
+
+/* =========================================
+   CREATE A NEW PROJECT
+========================================= */
+
+if (newProjectBtn) {
+    newProjectBtn.addEventListener(
+        "click",
+        async function() {
+            if (!storageReady) return;
+
+            const name = prompt(
+                "Enter a name for your new project:"
+            );
+
+            if (!name || !name.trim()) return;
+
+            try {
+                await AethraStorage.createProject(
+                    name.trim()
+                );
+
+                await renderProjects();
+                await renderRecentConversations();
+
+            } catch (error) {
+                console.error(
+                    "Could not create project:",
+                    error
+                );
+
+                alert(
+                    "AETHRA could not create this project."
+                );
+            }
+        }
+    );
+}
+
+
+/* =========================================
+   RECENTS MENU
+========================================= */
+
+function openRecents() {
+    if (!recentsPanel || !recentsBackdrop || !menuBtn) {
+        return;
+    }
+
+    recentsPanel.hidden = false;
+    recentsBackdrop.hidden = false;
+
+    requestAnimationFrame(() => {
+        recentsPanel.classList.add("is-open");
+    });
+
+    menuBtn.setAttribute("aria-expanded", "true");
+
+    recentsPanel.setAttribute(
+        "aria-hidden",
+        "false"
+    );
+
+    renderRecentConversations();
+    renderProjects();
+}
+
+
+function closeRecents() {
+    if (!recentsPanel || !menuBtn) return;
+        recentsPanel.classList.remove("is-open");
+
+    menuBtn.setAttribute("aria-expanded", "false");
+
+    recentsPanel.setAttribute(
+        "aria-hidden",
+        "true"
+    );
+
+    if (recentsBackdrop) {
+        recentsBackdrop.hidden = true;
+    }
+}
+
+
+function toggleRecents() {
+    if (!recentsPanel) return;
+
+    if (recentsPanel.classList.contains("is-open")) {
+        closeRecents();
+    } else {
+        openRecents();
+    }
+}
+
+
+if (menuBtn) {
+    menuBtn.addEventListener("click", toggleRecents);
+}
+
+if (closeRecentsBtn) {
+    closeRecentsBtn.addEventListener(
+        "click",
+        closeRecents
+    );
+}
+
+if (recentsBackdrop) {
+    recentsBackdrop.addEventListener(
+        "click",
+        closeRecents
+    );
+}
+
+if (recentsPanel) {
+    recentsPanel.addEventListener(
+        "transitionend",
+        function(event) {
+            if (
+                event.propertyName === "transform" &&
+                !recentsPanel.classList.contains("is-open")
+            ) {
+                recentsPanel.hidden = true;
+            }
+        }
+    );
+}
+
+
+/* =========================================
+   AETHRA VOICE OUTPUT
+   English and Urdu script detection
+========================================= */
+
+function speakText(text) {
+    if (!("speechSynthesis" in window)) {
+        return;
+    }
+
+    const spokenText = String(text || "").trim();
+
+    if (!spokenText) return;
+
+    const synth = window.speechSynthesis;
+
+    synth.cancel();
+
+    // Detect Urdu/Arabic script.
+    // Roman Urdu intentionally uses the English voice.
+    const containsUrduScript =
+        /[\u0600-\u06FF]/.test(spokenText);
+
+    const targetLanguage = containsUrduScript
+        ? "ur-PK"
+        : "en-US";
+
+    function speakWithAvailableVoice() {
+        const voices = synth.getVoices();
+
+        let preferredVoice = null;
+
+        if (containsUrduScript) {
+            preferredVoice =
+                voices.find(voice =>
+                    /female|zira|aria|jenny|samantha/i.test(
+                        voice.name
+                    ) &&
+                    voice.lang.toLowerCase().startsWith("ur")
+                ) ||
+                voices.find(voice =>
+                    voice.lang.toLowerCase().startsWith("ur")
+                );
+
+        } else {
+            preferredVoice =
+                voices.find(voice =>
+                    voice.name.includes("Microsoft Zira") &&
+                    voice.lang.toLowerCase().startsWith("en")
+                ) ||
+                voices.find(voice =>
+                    /zira|aria|jenny|samantha|female/i.test(
+                        voice.name
+                    ) &&
+                    voice.lang.toLowerCase().startsWith("en")
+                ) ||
+                voices.find(voice =>
+                    voice.lang.toLowerCase().startsWith("en")
+                );
+        }
+
+        const speech =
+            new SpeechSynthesisUtterance(spokenText);
+
+        if (preferredVoice) {
+            speech.voice = preferredVoice;
+        }
+
+        speech.lang = targetLanguage;
+        speech.rate = 0.95;
+        speech.pitch = 1.10;
+        speech.volume = 1;
+
+        synth.speak(speech);
+    }
+
+    if (synth.getVoices().length > 0) {
+        speakWithAvailableVoice();
+    } else {
+        synth.addEventListener(
+            "voiceschanged",
+            speakWithAvailableVoice,
+            { once: true }
+        );
+    }
+}
+
+
+/* =========================================
+   VOICE RECOGNITION
+   Browser recognition + Windows Chrome bridge
+========================================= */
+
+const isAethraDesktop =
+    Boolean(
+        window.AETHRADesktop &&
+        window.AETHRADesktop.isDesktop === true
+    );
+
+const SpeechRecognition =
+    window.SpeechRecognition ||
+    window.webkitSpeechRecognition;
+
+// Electron uses the Chrome Speech Bridge because its native
+// SpeechRecognition service may return a network error.
+// Normal browser mode continues using native recognition.
+if (!isAethraDesktop && SpeechRecognition) {
+    recognition = new SpeechRecognition();
+
+    recognition.continuous = false;
+    recognition.interimResults = true;
+
+    recognition.onresult = function(event) {
+        let transcript = "";
+
+        for (let i = 0; i < event.results.length; i++) {
+            transcript += event.results[i][0].transcript;
+        }
+
+        transcript = transcript.replace(
+            /\b(ultra|eltra|etria|aethra)\b/gi,
+            "AETHRA"
+        );
+
+        if (userInput) {
+            userInput.value = transcript;
+        }
+    };
+
+    recognition.onend = function() {
+        voiceSessionActive = false;
+
+        if (micBtn) {
+            micBtn.classList.remove("listening");
+        }
+
+        if (
+            userInput &&
+            userInput.value.trim() !== ""
+        ) {
+            sendMessage();
+        }
+    };
+
+    recognition.onerror = function(event) {
+        voiceSessionActive = false;
+
+        if (micBtn) {
+            micBtn.classList.remove("listening");
+        }
+
+        console.log(
+            "Microphone error:",
+            event.error
+        );
+    };
+
+} else if (!isAethraDesktop) {
+    console.log(
+        "Speech recognition is not supported."
+    );
+}
+
+
+// Receive completed speech recognized by Chrome and delivered
+// through the secure local Electron speech bridge.
+if (
+    isAethraDesktop &&
+    typeof window.AETHRADesktop.onSpeechResult === "function"
+) {
+    window.AETHRADesktop.onSpeechResult(function(spokenText) {
+        const transcript = String(spokenText || "")
+            .trim()
+            .replace(
+                /\b(ultra|eltra|etria|aethra)\b/gi,
+                "AETHRA"
+            );
+
+        if (!transcript || !userInput) {
+            return;
+        }
+
+        userInput.value = transcript;
+        voiceSessionActive = false;
+
+        if (micBtn) {
+            micBtn.classList.remove("listening");
+        }
+
+        sendMessage();
+            });
+}
+
+
+/* =========================================
+   START MICROPHONE
+========================================= */
+
+function startMicrophone() {
+
+    // Windows Electron: use Chrome's online speech recognition.
+    if (isAethraDesktop) {
+
+        if (
+            !window.AETHRADesktop ||
+            typeof window.AETHRADesktop.openSpeechBridge !== "function"
+        ) {
+            console.error(
+                "AETHRA Desktop speech bridge is unavailable."
+            );
+
+            return;
+        }
+
+        if (voiceSessionActive) return;
+
+        if (userInput) {
+            userInput.value = "";
+        }
+
+        voiceSessionActive = true;
+
+        if (micBtn) {
+            micBtn.classList.add("listening");
+        }
+
+        window.AETHRADesktop.openSpeechBridge()
+            .then(result => {
+
+                if (result && result.success === false) {
+                    throw new Error(
+                        result.message ||
+                        "The Chrome speech bridge could not be opened."
+                    );
+                }
+
+            })
+            .catch(error => {
+
+                voiceSessionActive = false;
+
+                if (micBtn) {
+                    micBtn.classList.remove("listening");
+                }
+
+                console.error(
+                    "AETHRA speech bridge error:",
+                    error
+                );
+
+                alert(
+                    "AETHRA could not open the Chrome Speech Bridge. " +
+                    "Please check that the desktop companion is running."
+                );
+            });
+
+        return;
+    }
+
+
+    // Normal browser: use built-in browser speech recognition.
+    if (!recognition) {
+        console.log(
+            "Speech recognition is unavailable."
+        );
+
+        return;
+    }
+
+    if (voiceSessionActive) return;
+
+    try {
+        if (userInput) {
+            userInput.value = "";
+        }
+
+        voiceSessionActive = true;
+
+        // The selector controls browser recognition language.
+        recognition.lang =
+            languageSelect && languageSelect.value
+                ? languageSelect.value
+                : "en-US";
+
+        recognition.start();
+
+        if (micBtn) {
+            micBtn.classList.add("listening");
+        }
+
+    } catch (error) {
+        voiceSessionActive = false;
+
+        if (micBtn) {
+            micBtn.classList.remove("listening");
+        }
+
+        console.log(
+            "Microphone start error:",
+            error
+        );
+    }
+}
+
+if (micBtn) {
+    micBtn.addEventListener(
+        "click",
+        startMicrophone
+    );
+}
+
+
+
+/* =========================================
+   KEYBOARD SHORTCUTS
+========================================= */
+
+document.addEventListener(
+    "keydown",
+    function(event) {
+        if (event.repeat) return;
+
+        // F8 opens/closes Recents.
+        if (event.key === "F8") {
+            event.preventDefault();
+            toggleRecents();
+
+            return;
+        }
+
+        // F9 starts microphone input.
+        if (event.key === "F9") {
+            event.preventDefault();
+            startMicrophone();
+
+            return;
+        }
+
+        // Leave normal typing shortcuts alone.
+        const activeElement = document.activeElement;
+
+        const isTyping =
+            activeElement &&
+            (
+                activeElement.tagName === "INPUT" ||
+                activeElement.tagName === "TEXTAREA" ||
+                activeElement.isContentEditable
+            );
+
+        if (isTyping) return;
+    }
+);
+
+
+/* =========================================
+   AETHRA PRODUCTIVITY CENTER
+   Independent of cloud AI
+========================================= */
+
+let editingNoteId = null;
+let editingTaskId = null;
+let editingEventId = null;
+let editingDocumentId = null;
+let toastTimer = null;
+
+
+function showAethraToast(message) {
+    const toast =
+        document.getElementById("aethraToast");
+
+    if (!toast) return;
+
+    toast.textContent = message;
+    toast.classList.add("visible");
+
+    clearTimeout(toastTimer);
+
+    toastTimer = setTimeout(
+        () => toast.classList.remove("visible"),
+        2600
+    );
+}
+
+
+function setWorkspaceTab(name) {
+    const allowedTabs = [
+        "notes",
+        "tasks",
+        "schedule",
+        "documents",
+        "image-studio",
+        "document-studio",
+        "spreadsheet",
+        "presentation"
+    ];
+
+    if (!allowedTabs.includes(name)) return;
+
+    document.querySelectorAll(
+        "[data-workspace-tab]"
+    ).forEach(button => {
+        const active =
+            button.dataset.workspaceTab === name;
+
+        button.classList.toggle("active", active);
+
+        button.setAttribute(
+            "aria-selected",
+            active ? "true" : "false"
+        );
+    });
+
+    document.querySelectorAll(
+        "[data-workspace-view]"
+    ).forEach(view => {
+        const active =
+            view.dataset.workspaceView === name;
+
+        view.hidden = !active;
+        view.classList.toggle("active", active);
+    });
+}
+
+
+function initializeWorkspaceNavigation() {
+    document.querySelectorAll(
+        "[data-workspace-tab]"
+    ).forEach(button => {
+        button.addEventListener(
+            "click",
+            () => {
+                setWorkspaceTab(
+                    button.dataset.workspaceTab
+                );
+            }
+        );
+    });
+
+    setWorkspaceTab("notes");
+}
+
+
+function safeText(value) {
+    return String(value ?? "");
+}
+
+
+function createWorkspaceItem(
+    title,
+    description,
+    meta,
+    actions = [],
+    options = {}
+) {
+    const item = document.createElement("article");
+
+    item.className =
+        "workspace-item" +
+        (options.complete ? " is-complete" : "");
+
+    const main = document.createElement("div");
+
+    main.className = "workspace-item-main";
+
+    const heading = document.createElement("h4");
+
+    heading.textContent = title || "Untitled";
+
+    const body = document.createElement("p");
+
+    body.textContent = description || "";
+
+    const metadata = document.createElement("div");
+
+    metadata.className = "workspace-item-meta";
+    metadata.textContent = meta || "";
+
+    main.append(heading);
+
+    if (description) {
+        main.append(body);
+    }
+
+    if (meta) {
+        main.append(metadata);
+    }
+
+    const actionBox = document.createElement("div");
+
+    actionBox.className = "workspace-item-actions";
+
+    actions.forEach(action => {
+        const button = document.createElement("button");
+
+        button.type = "button";
+
+        button.className = action.danger
+            ? "workspace-delete"
+            : "workspace-small";
+
+        button.textContent = action.label;
+
+        button.addEventListener(
+            "click",
+            action.onClick
+        );
+
+        actionBox.append(button);
+    });
+
+    item.append(main, actionBox);
+
+    return item;
+}
+
+
+function makeEmpty(text) {
+    const p = document.createElement("p");
+
+    p.className = "workspace-empty";
+    p.textContent = text;
+
+    return p;
+}
+
+
+/* =========================================
+   NOTES
+========================================= */
+
+async function renderNotes() {
+    const list = document.getElementById("notesList");
+    const searchInput =
+        document.getElementById("noteSearch");
+
+    if (!list || !searchInput) return;
+
+    const query = searchInput.value
+        .trim()
+        .toLowerCase();
+
+    const notes = await AethraStorage.getNotes();
+
+    const filtered = notes.filter(note =>
+        (note.title + " " + note.content)
+            .toLowerCase()
+            .includes(query)
+    );
+
+    list.innerHTML = "";
+
+    if (!filtered.length) {
+        list.append(
+            makeEmpty(
+                query
+                    ? "No notes match your search."
+                    : "Your saved notes will appear here."
+            )
+        );
+
+        return;
+    }
+
+    filtered.forEach(note => {
+        const preview = safeText(note.content);
+
+        list.append(
+            createWorkspaceItem(
+                note.title,
+
+                preview.length > 260
+                    ? preview.slice(0, 260) + "…"
+                    : preview,
+
+                "Updated " +
+                new Date(note.updatedAt).toLocaleString(),
+
+                [
+                    {
+                        label: "Edit",
+                        onClick: () => editNote(note)
+                    },
+                    {
+                        label: "Delete",
+                        danger: true,
+                        onClick: () =>
+                            removeWorkspaceRecord(
+                                "note",
+                                note.id
+                            )
+                    }
+                ]
+            )
+        );
+    });
+}
+
+
+function editNote(note) {
+    editingNoteId = note.id;
+
+    document.getElementById("noteTitle").value =
+        note.title || "";
+
+    document.getElementById("noteContent").value =
+        note.content || "";
+
+    document.getElementById("noteEditor").hidden = false;
+
+    document.getElementById("noteTitle").focus();
+}
+
+
+function resetNoteEditor() {
+    editingNoteId = null;
+
+    document.getElementById("noteTitle").value = "";
+    document.getElementById("noteContent").value = "";
+
+    document.getElementById("noteEditor").hidden = true;
+}
+
+
+async function saveNoteFromForm() {
+    const title =
+        document.getElementById("noteTitle").value.trim();
+
+    const content =
+        document.getElementById("noteContent").value.trim();
+
+    if (!title && !content) {
+        return showAethraToast(
+            "Write a title or some note content first."
+        );
+    }
+
+    await AethraStorage.saveNote({
+        id: editingNoteId || undefined,
+        title: title || "Untitled note",
+        content
+    });
+
+    resetNoteEditor();
+
+    await renderNotes();
+
+    showAethraToast("Note saved on this device.");
+}
+
+
+/* =========================================
+   TASKS
+========================================= */
+
+async function renderTasks() {
+    const list = document.getElementById("tasksList");
+
+    if (!list) return;
+
+    const tasks = await AethraStorage.getTasks();
+
+    tasks.sort((a, b) =>
+        Number(a.completed) - Number(b.completed) ||
+        (a.dueDate || "9999").localeCompare(
+            b.dueDate || "9999"
+        )
+    );
+
+    list.innerHTML = "";
+
+    if (!tasks.length) {
+        return list.append(
+            makeEmpty("Your tasks will appear here.")
+        );
+    }
+
+    tasks.forEach(task => {
+        const due = task.dueDate
+            ? "Due " + task.dueDate
+            : "No due date";
+
+        const priority =
+            (task.priority || "normal").toUpperCase() +
+            " PRIORITY";
+
+        const item = createWorkspaceItem(
+            task.title,
+            task.details,
+            due + " · " + priority,
+
+            [
+                {
+                    label: task.completed
+                        ? "Reopen"
+                        : "Complete",
+
+                    onClick: () => toggleTask(task)
+                },
+                {
+                    label: "Edit",
+                    onClick: () => editTask(task)
+                },
+                {
+                    label: "Delete",
+                    danger: true,
+                    onClick: () =>
+                        removeWorkspaceRecord(
+                            "task",
+                            task.id
+                        )
+                }
+            ],
+
+            {
+                complete: task.completed
+            }
+        );
+
+        const metadata =
+            item.querySelector(".workspace-item-meta");
+
+        if (metadata && task.priority === "high") {
+            metadata.classList.add("priority-high");
+        }
+
+        if (metadata && task.priority === "low") {
+            metadata.classList.add("priority-low");
+        }
+
+        list.append(item);
+    });
+}
+function editTask(task) {
+    editingTaskId = task.id;
+
+    document.getElementById("taskTitle").value =
+        task.title || "";
+
+    document.getElementById("taskDue").value =
+        task.dueDate || "";
+
+    document.getElementById("taskPriority").value =
+        task.priority || "normal";
+
+    document.getElementById("taskDetails").value =
+        task.details || "";
+
+    document.getElementById("taskEditor").hidden = false;
+}
+
+
+function resetTaskEditor() {
+    editingTaskId = null;
+
+    ["taskTitle", "taskDue", "taskDetails"].forEach(id => {
+        document.getElementById(id).value = "";
+    });
+
+    document.getElementById("taskPriority").value = "normal";
+
+    document.getElementById("taskEditor").hidden = true;
+}
+
+
+async function saveTaskFromForm() {
+    const title =
+        document.getElementById("taskTitle").value.trim();
+
+    if (!title) {
+        return showAethraToast("A task needs a title.");
+    }
+
+    const existingTasks = editingTaskId
+        ? await AethraStorage.getTasks()
+        : [];
+
+    const existingTask = existingTasks.find(
+        task => task.id === editingTaskId
+    );
+
+    await AethraStorage.saveTask({
+        id: editingTaskId || undefined,
+        title,
+
+        dueDate:
+            document.getElementById("taskDue").value,
+
+        priority:
+            document.getElementById("taskPriority").value,
+
+        details:
+            document.getElementById("taskDetails").value.trim(),
+
+        completed: existingTask
+            ? Boolean(existingTask.completed)
+            : false
+    });
+
+    resetTaskEditor();
+
+    await renderTasks();
+
+    showAethraToast("Task saved.");
+}
+
+
+async function toggleTask(task) {
+    await AethraStorage.saveTask({
+        ...task,
+        completed: !task.completed
+    });
+
+    await renderTasks();
+}
+
+/* =========================================
+   SCHEDULE
+========================================= */
+
+async function renderEvents() {
+    const list = document.getElementById("eventsList");
+
+    if (!list) return;
+
+    const events = await AethraStorage.getEvents();
+
+    events.sort((a, b) =>
+        ((a.date || "") + (a.time || "")).localeCompare(
+            (b.date || "") + (b.time || "")
+        )
+    );
+
+    list.innerHTML = "";
+
+    if (!events.length) {
+        return list.append(
+            makeEmpty(
+                "Your upcoming events will appear here."
+            )
+        );
+    }
+
+    events.forEach(event => {
+        const when = [event.date, event.time]
+            .filter(Boolean)
+            .join(" · ") || "Date not set";
+
+        list.append(
+            createWorkspaceItem(
+                event.title,
+                event.details,
+                when,
+
+                [
+                    {
+                        label: "Edit",
+                        onClick: () => editEvent(event)
+                    },
+                    {
+                        label: "Delete",
+                        danger: true,
+                        onClick: () =>
+                            removeWorkspaceRecord(
+                                "event",
+                                event.id
+                            )
+                    }
+                ]
+            )
+        );
+    });
+}
+
+
+function editEvent(event) {
+    editingEventId = event.id;
+
+    document.getElementById("eventTitle").value =
+        event.title || "";
+
+    document.getElementById("eventDate").value =
+        event.date || "";
+
+    document.getElementById("eventTime").value =
+        event.time || "";
+
+    document.getElementById("eventDetails").value =
+        event.details || "";
+
+    document.getElementById("eventEditor").hidden = false;
+}
+
+
+function resetEventEditor() {
+    editingEventId = null;
+
+    [
+        "eventTitle",
+        "eventDate",
+        "eventTime",
+        "eventDetails"
+    ].forEach(id => {
+        document.getElementById(id).value = "";
+    });
+
+    document.getElementById("eventEditor").hidden = true;
+}
+
+
+async function saveEventFromForm() {
+    const title =
+        document.getElementById("eventTitle").value.trim();
+
+    if (!title) {
+        return showAethraToast(
+            "An event needs a title."
+        );
+    }
+
+    await AethraStorage.saveEvent({
+        id: editingEventId || undefined,
+        title,
+
+        date:
+            document.getElementById("eventDate").value,
+
+        time:
+            document.getElementById("eventTime").value,
+                    details:
+            document.getElementById("eventDetails").value.trim()
+    });
+
+    resetEventEditor();
+
+    await renderEvents();
+
+    showAethraToast(
+        "Event saved to your schedule."
+    );
+}
+
+
+/* =========================================
+   DOCUMENTS
+========================================= */
+
+async function renderDocuments() {
+    const list =
+        document.getElementById("documentsList");
+
+    if (!list) return;
+
+    const docs = await AethraStorage.getDocuments();
+
+    list.innerHTML = "";
+
+    if (!docs.length) {
+        return list.append(
+            makeEmpty("Your documents will appear here.")
+        );
+    }
+
+    docs.forEach(doc => {
+        const preview = safeText(doc.content);
+
+        list.append(
+            createWorkspaceItem(
+                doc.title,
+
+                preview.length > 220
+                    ? preview.slice(0, 220) + "…"
+                    : preview,
+
+                "Updated " +
+                new Date(doc.updatedAt).toLocaleString(),
+
+                [
+                    {
+                        label: "Edit",
+                        onClick: () => editDocument(doc)
+                    },
+                    {
+                        label: "Export .txt",
+                        onClick: () => exportDocument(doc)
+                    },
+                    {
+                        label: "Delete",
+                        danger: true,
+                        onClick: () =>
+                            removeWorkspaceRecord(
+                                "document",
+                                doc.id
+                            )
+                    }
+                ]
+            )
+        );
+    });
+}
+
+
+function editDocument(doc) {
+    editingDocumentId = doc.id;
+
+    document.getElementById("documentTitle").value =
+        doc.title || "";
+
+    document.getElementById("documentContent").value =
+        doc.content || "";
+
+    document.getElementById("documentEditor").hidden = false;
+}
+
+
+function resetDocumentEditor() {
+    editingDocumentId = null;
+
+    document.getElementById("documentTitle").value = "";
+    document.getElementById("documentContent").value = "";
+
+    document.getElementById("documentEditor").hidden = true;
+}
+
+
+async function saveDocumentFromForm() {
+    const title =
+        document.getElementById("documentTitle").value.trim();
+
+    const content =
+        document.getElementById("documentContent").value;
+
+    if (!title && !content.trim()) {
+        return showAethraToast(
+            "Add a title or document content first."
+        );
+    }
+
+    await AethraStorage.saveDocument({
+        id: editingDocumentId || undefined,
+        title: title || "Untitled document",
+        content
+    });
+
+    resetDocumentEditor();
+
+    await renderDocuments();
+
+    showAethraToast(
+        "Document saved on this device."
+    );
+}
+
+
+function exportDocument(doc) {
+    const blob = new Blob(
+        [
+            doc.title + "\n\n" + (doc.content || "")
+        ],
+        {
+            type: "text/plain;charset=utf-8"
+        }
+    );
+
+    const url = URL.createObjectURL(blob);
+
+    const anchor = document.createElement("a");
+
+    anchor.href = url;
+
+    anchor.download =
+        (doc.title || "aethra-document")
+            .replace(/[\\/:*?"<>|]+/g, "-") +
+        ".txt";
+
+    document.body.append(anchor);
+
+    anchor.click();
+
+    anchor.remove();
+
+    URL.revokeObjectURL(url);
+
+    showAethraToast(
+        "Document export started."
+    );
+}
+
+
+/* =========================================
+   DELETE PRODUCTIVITY ITEMS
+========================================= */
+
+async function removeWorkspaceRecord(type, id) {
+    if (
+        !confirm(
+            "Delete this " +
+            type +
+            "? This cannot be undone."
+        )
+    ) {
+        return;
+    }
+
+    const methods = {
+        note: AethraStorage.deleteNote,
+        task: AethraStorage.deleteTask,
+        event: AethraStorage.deleteEvent,
+        document: AethraStorage.deleteDocument
+    };
+
+    const renderers = {
+        note: renderNotes,
+        task: renderTasks,
+        event: renderEvents,
+        document: renderDocuments
+    };
+
+    if (
+        typeof methods[type] !== "function" ||
+        typeof renderers[type] !== "function"
+    ) {
+        console.error(
+            "Unknown productivity record type:",
+            type
+        );
+
+        return;
+    }
+
+    await methods[type](id);
+
+    await renderers[type]();
+
+    showAethraToast(
+        type[0].toUpperCase() +
+        type.slice(1) +
+        " deleted."
+    );
+}
+
+
+/* =========================================
+   PRODUCTIVITY ACTION HANDLER
+========================================= */
+
+async function runProductivityAction(action) {
+    if (!storageReady) {
+        showAethraToast(
+            "AETHRA storage is still unavailable. Close other AETHRA tabs and refresh."
+        );
+
+        return;
+    }
+
+    try {
+        await action();
+
+    } catch (error) {
+        console.error(
+            "Productivity action failed:",
+            error
+        );
+
+        showAethraToast(
+            "That action could not be completed. Check the browser console."
+        );
+    }
+}
+
+
+/* =========================================
+   PRODUCTIVITY CONTROLS
+========================================= */
+
+function initializeProductivityControls() {
+    const bindClick = (id, handler) => {
+        const element = document.getElementById(id);
+                if (element) {
+            element.addEventListener(
+                "click",
+                handler
+            );
+        }
+    };
+
+    const bindInput = (id, handler) => {
+        const element = document.getElementById(id);
+
+        if (element) {
+            element.addEventListener(
+                "input",
+                handler
+            );
+        }
+    };
+
+    bindClick("newNoteBtn", () => {
+        resetNoteEditor();
+
+        document.getElementById("noteEditor").hidden = false;
+        document.getElementById("noteTitle").focus();
+    });
+
+    bindClick("saveNoteBtn", () =>
+        runProductivityAction(saveNoteFromForm)
+    );
+
+    bindClick("cancelNoteBtn", resetNoteEditor);
+
+    bindInput("noteSearch", () =>
+        runProductivityAction(renderNotes)
+    );
+
+
+    bindClick("newTaskBtn", () => {
+        resetTaskEditor();
+
+        document.getElementById("taskEditor").hidden = false;
+        document.getElementById("taskTitle").focus();
+    });
+
+    bindClick("saveTaskBtn", () =>
+        runProductivityAction(saveTaskFromForm)
+    );
+
+    bindClick("cancelTaskBtn", resetTaskEditor);
+
+
+    bindClick("newEventBtn", () => {
+        resetEventEditor();
+
+        document.getElementById("eventEditor").hidden = false;
+
+        document.getElementById("eventDate").value =
+            new Date().toISOString().slice(0, 10);
+    });
+
+    bindClick("saveEventBtn", () =>
+        runProductivityAction(saveEventFromForm)
+    );
+
+    bindClick("cancelEventBtn", resetEventEditor);
+
+
+    bindClick("newDocumentBtn", () => {
+        resetDocumentEditor();
+
+        document.getElementById("documentEditor").hidden = false;
+        document.getElementById("documentTitle").focus();
+    });
+
+    bindClick("saveDocumentBtn", () =>
+        runProductivityAction(saveDocumentFromForm)
+    );
+
+    bindClick("cancelDocumentBtn", resetDocumentEditor);
+}
+
+
+/* =========================================
+   INITIALIZE PRODUCTIVITY DATA
+========================================= */
+
+async function initializeProductivity() {
+    try {
+        await Promise.all([
+            renderNotes(),
+            renderTasks(),
+            renderEvents(),
+            renderDocuments()
+        ]);
+
+    } catch (error) {
+        console.error(
+            "Productivity workspace data could not be loaded:",
+            error
+        );
+
+        showAethraToast(
+            "The productivity data could not be loaded. Check the console."
+        );
+    }
+}
+
+
+/* =========================================
+   START AETHRA
+========================================= */
+
+initializeWorkspaceNavigation();
+initializeProductivityControls();
+initializeAethra();
+
+console.log(
+    "AETHRA Chat V10: Local brain + secure cloud fallback connector loaded."
+);

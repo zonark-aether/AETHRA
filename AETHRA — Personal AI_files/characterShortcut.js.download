@@ -1,0 +1,105 @@
+
+/* =========================================
+   AETHRA CHARACTER DIMENSION SHORTCUT
+   Shortcut: Hold CTRL + Press C, then D
+========================================= */
+
+(() => {
+    "use strict";
+
+    let waitingForD = false;
+    let shortcutTimer = null;
+
+    function openCharacterDimension() {
+        // Preferred method: use the character system API.
+        if (window.AETHRA_CHARACTER_SYSTEM?.open) {
+            window.AETHRA_CHARACTER_SYSTEM.open();
+            return;
+        }
+
+        // Fallback: find a visible character-dimension button.
+        const buttons = [...document.querySelectorAll("button")];
+
+        const characterButton = buttons.find(button => {
+            const label = (
+                button.innerText ||
+                button.getAttribute("aria-label") ||
+                ""
+            ).toLowerCase();
+
+            return (
+                label.includes("character dimension") ||
+                label.includes("characters")
+            );
+        });
+
+        if (characterButton) {
+            characterButton.click();
+            return;
+        }
+
+        console.warn(
+            "AETHRA: Character Dimension could not be opened."
+        );
+    }
+
+    function clearShortcutSequence() {
+        waitingForD = false;
+
+        if (shortcutTimer) {
+            clearTimeout(shortcutTimer);
+            shortcutTimer = null;
+        }
+    }
+
+    document.addEventListener("keydown", function(event) {
+        // Ignore shortcuts while typing in text fields.
+        const target = event.target;
+
+        const typing =
+            target instanceof HTMLElement &&
+            (
+                target.isContentEditable ||
+                ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName)
+            );
+
+        if (typing) {
+            clearShortcutSequence();
+            return;
+        }
+
+        // First key: CTRL + C
+        if (event.ctrlKey && !event.altKey && !event.shiftKey &&
+            event.key.toLowerCase() === "c") {
+
+            waitingForD = true;
+
+            if (shortcutTimer) {
+                clearTimeout(shortcutTimer);
+            }
+
+            shortcutTimer = setTimeout(() => {
+                clearShortcutSequence();
+            }, 1500);
+
+            return;
+        }
+
+        // Second key: D
+        if (waitingForD && event.key.toLowerCase() === "d") {
+            event.preventDefault();
+
+            clearShortcutSequence();
+            openCharacterDimension();
+        }
+    });
+
+    // Escape cancels an unfinished shortcut sequence.
+    document.addEventListener("keydown", function(event) {
+        if (event.key === "Escape") {
+            clearShortcutSequence();
+        }
+    });
+
+    console.log("AETHRA Character Dimension shortcut loaded.");
+})();

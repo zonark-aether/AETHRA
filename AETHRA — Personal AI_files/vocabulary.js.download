@@ -1,0 +1,1998 @@
+
+/* =========================================================
+   AETHRA VOCABULARY ENGINE
+   VERSION 2.0 — CONSOLIDATED MULTILINGUAL EDITION
+
+   Languages:
+   English | Urdu | Roman Urdu | Japanese
+
+   Features:
+   - Structured multilingual vocabulary
+   - Synonyms and antonyms
+   - Alternative spellings
+   - Context and category matching
+   - Phrase recognition
+   - Word normalization
+   - Vocabulary expansion
+   - Legacy V1 API compatibility
+   - Translator V2 integration support
+
+   Responses from AETHRA remain English-only.
+========================================================= */
+
+(function (global) {
+    "use strict";
+
+    const VERSION = "2.0";
+
+    const LANGUAGES = {
+        en: "English",
+        ur: "Urdu",
+        roman: "Roman Urdu",
+        ja: "Japanese"
+    };
+
+    /* =====================================================
+       1. NORMALIZATION
+    ===================================================== */
+
+    function normalize(value) {
+        return String(value ?? "")
+            .normalize("NFKC")
+            .toLowerCase()
+            .replace(/[يى]/g, "ی")
+            .replace(/ك/g, "ک")
+            .replace(/[ۀة]/g, "ہ")
+            .replace(/[\u064B-\u065F\u0670\u0640]/g, "")
+            .replace(/[’‘]/g, "'")
+            .replace(/[؟?!.,،؛:()[\]{}"'`~@#$%^&*_+=<>/\\|]/g, " ")
+            .replace(/\s+/g, " ")
+            .trim();
+    }
+
+    function normalizeRomanUrdu(value) {
+        let text = normalize(value);
+
+        const replacements = [
+            [/\b(ap|app)\b/g, "aap"],
+            [/\b(kon)\b/g, "kaun"],
+            [/\b(kia|kiya)\b/g, "kya"],
+            [/\b(kese|kesy|kaisay)\b/g, "kaise"],
+            [/\b(kesi)\b/g, "kaisi"],
+            [/\b(nahin|nahee|ni)\b/g, "nahi"],
+            [/\b(hu|hun)\b/g, "hoon"],
+            [/\b(hy)\b/g, "hai"],
+            [/\b(hen|hain)\b/g, "hain"],
+            [/\b(mjhe|mujhy)\b/g, "mujhe"],
+            [/\b(btao|btaye|bataiye)\b/g, "batao"],
+            [/\b(nam)\b/g, "naam"],
+            [/\b(achha)\b/g, "acha"],
+            [/\b(thk|thik)\b/g, "theek"],
+            [/\b(buhat|bohot|bahut)\b/g, "bohat"],
+            [/\b(krna)\b/g, "karna"],
+            [/\b(kro)\b/g, "karo"],
+            [/\b(zarorat)\b/g, "zaroorat"]
+        ];
+
+        for (const [pattern, replacement] of replacements) {
+            text = text.replace(pattern, replacement);
+        }
+
+        return text.replace(/\s+/g, " ").trim();
+    }
+
+    function tokenize(value) {
+        return normalize(value)
+            .split(/\s+/)
+            .filter(Boolean);
+    }
+
+    function detectScript(value) {
+        const text = String(value ?? "");
+
+        if (/[\u3040-\u309F]/.test(text)) return "ja";
+        if (/[\u30A0-\u30FF]/.test(text)) return "ja";
+        if (/[\u4E00-\u9FFF]/.test(text)) return "ja";
+
+        if (/[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]/.test(text)) {
+            return "ur";
+        }
+
+        return "latin";
+    }
+
+    /* =====================================================
+       2. VOCABULARY DATABASE
+    ===================================================== */
+
+    /*
+       Entry format:
+
+       {
+           en: English word or phrase,
+           ur: Urdu equivalent,
+           roman: Roman Urdu equivalent,
+           ja: Japanese equivalent,
+           category: category name,
+           group: group name,
+           synonyms: [],
+           antonyms: [],
+           variants: [],
+           pos: part of speech,
+           examples: []
+       }
+
+       This database is deliberately structured so that
+       additional vocabulary can be added without changing
+       the engine functions.
+    */
+
+    const DATABASE = [
+
+        /* ---------- GREETINGS ---------- */
+
+        {
+            en: "hello",
+            ur: "سلام",
+            roman: "salam",
+            ja: "こんにちは",
+            category: "greetings",
+            group: "greeting",
+            synonyms: ["hi", "hey", "greetings"],
+            antonyms: ["goodbye"],
+            variants: ["helo", "hellow"],
+            pos: "interjection"
+        },
+        {
+            en: "good morning",
+            ur: "صبح بخیر",
+            roman: "subah bakhair",
+            ja: "おはようございます",
+            category: "greetings",
+            group: "greeting",
+            synonyms: ["morning"],
+            antonyms: ["good night"],
+            variants: ["goodmorning"],
+            pos: "phrase"
+        },
+        {
+            en: "good evening",
+            ur: "شام بخیر",
+            roman: "shaam bakhair",
+            ja: "こんばんは",
+            category: "greetings",
+            group: "greeting",
+            synonyms: [],
+            antonyms: ["good morning"],
+            variants: [],
+            pos: "phrase"
+        },
+        {
+            en: "goodbye",
+            ur: "خدا حافظ",
+            roman: "khuda hafiz",
+            ja: "さようなら",
+            category: "greetings",
+            group: "farewell",
+            synonyms: ["bye", "farewell", "see you"],
+            antonyms: ["hello"],
+            variants: ["good bye"],
+            pos: "interjection"
+        },
+        {
+            en: "thank you",
+            ur: "شکریہ",
+            roman: "shukriya",
+            ja: "ありがとう",
+            category: "greetings",
+            group: "gratitude",
+            synonyms: ["thanks", "many thanks"],
+            antonyms: [],
+            variants: ["thanx", "thx"],
+            pos: "phrase"
+        },
+        {
+            en: "please",
+            ur: "براہ کرم",
+            roman: "barah e karam",
+            ja: "お願いします",
+            category: "greetings",
+            group: "politeness",
+            synonyms: ["kindly"],
+            antonyms: [],
+            variants: [],
+            pos: "adverb"
+        },
+        {
+            en: "welcome",
+            ur: "خوش آمدید",
+            roman: "khush amdeed",
+            ja: "ようこそ",
+            category: "greetings",
+            group: "politeness",
+            synonyms: ["glad to have you"],
+            antonyms: [],
+            variants: [],
+            pos: "interjection"
+        },
+
+        /* ---------- IDENTITY ---------- */
+
+        {
+            en: "name",
+            ur: "نام",
+            roman: "naam",
+            ja: "名前",
+            category: "identity",
+            group: "personal_identity",
+            synonyms: ["title", "identity"],
+            antonyms: [],
+            variants: ["nam"],
+            pos: "noun"
+        },
+        {
+            en: "person",
+            ur: "شخص",
+            roman: "shakhs",
+            ja: "人",
+            category: "identity",
+            group: "people",
+            synonyms: ["individual", "human"],
+            antonyms: [],
+            variants: [],
+            pos: "noun"
+        },
+        {
+            en: "friend",
+            ur: "دوست",
+            roman: "dost",
+            ja: "友達",
+            category: "identity",
+            group: "relationships",
+            synonyms: ["companion", "buddy"],
+            antonyms: ["enemy"],
+            variants: [],
+            pos: "noun"
+        },
+        {
+            en: "family",
+            ur: "خاندان",
+            roman: "khandan",
+            ja: "家族",
+            category: "identity",
+            group: "relationships",
+            synonyms: ["relatives"],
+            antonyms: [],
+            variants: [],
+            pos: "noun"
+        },
+        {
+            en: "creator",
+            ur: "تخلیق کار",
+            roman: "takhleeq kar",
+            ja: "創造者",
+            category: "identity",
+            group: "roles",
+            synonyms: ["maker", "author"],
+            antonyms: [],
+            variants: [],
+            pos: "noun"
+        },
+
+        /* ---------- CONVERSATION ---------- */
+
+        {
+            en: "what",
+            ur: "کیا",
+            roman: "kya",
+            ja: "何",
+            category: "conversation",
+            group: "question_words",
+            synonyms: [],
+            antonyms: [],
+            variants: ["kia"],
+            pos: "pronoun"
+        },
+        {
+            en: "who",
+            ur: "کون",
+            roman: "kaun",
+            ja: "誰",
+            category: "conversation",
+            group: "question_words",
+            synonyms: [],
+            antonyms: [],
+            variants: ["kon"],
+            pos: "pronoun"
+        },
+        {
+            en: "where",
+            ur: "کہاں",
+            roman: "kahan",
+            ja: "どこ",
+            category: "conversation",
+            group: "question_words",
+            synonyms: [],
+            antonyms: [],
+            variants: ["kaha"],
+            pos: "adverb"
+        },
+        {
+            en: "when",
+            ur: "کب",
+            roman: "kab",
+            ja: "いつ",
+            category: "conversation",
+            group: "question_words",
+            synonyms: [],
+            antonyms: [],
+            variants: [],
+            pos: "adverb"
+        },
+        {
+            en: "why",
+            ur: "کیوں",
+            roman: "kyun",
+            ja: "なぜ",
+            category: "conversation",
+            group: "question_words",
+            synonyms: [],
+            antonyms: [],
+            variants: ["kyu"],
+            pos: "adverb"
+        },
+        {
+            en: "how",
+            ur: "کیسے",
+            roman: "kaise",
+            ja: "どう",
+            category: "conversation",
+            group: "question_words",
+            synonyms: [],
+            antonyms: [],
+            variants: ["kaisay", "kese"],
+            pos: "adverb"
+        },
+        {
+            en: "explain",
+            ur: "وضاحت کرنا",
+            roman: "wazahat karna",
+            ja: "説明する",
+            category: "conversation",
+            group: "communication",
+            synonyms: ["clarify", "describe", "elaborate"],
+            antonyms: ["confuse"],
+            variants: [],
+            pos: "verb"
+        },
+        {
+            en: "understand",
+            ur: "سمجھنا",
+            roman: "samajhna",
+            ja: "理解する",
+            category: "conversation",
+            group: "communication",
+            synonyms: ["comprehend", "grasp", "recognize"],
+            antonyms: ["misunderstand"],
+            variants: [],
+            pos: "verb"
+        },
+        {
+            en: "information",
+            ur: "معلومات",
+            roman: "maloomat",
+            ja: "情報",
+            category: "conversation",
+            group: "communication",
+            synonyms: ["data", "details", "facts"],
+            antonyms: [],
+            variants: [],
+            pos: "noun"
+        },
+        {
+            en: "question",
+            ur: "سوال",
+            roman: "sawal",
+            ja: "質問",
+            category: "conversation",
+            group: "communication",
+            synonyms: ["query", "inquiry"],
+            antonyms: ["answer"],
+            variants: [],
+            pos: "noun"
+        },
+        {
+            en: "answer",
+            ur: "جواب",
+            roman: "jawab",
+            ja: "答え",
+            category: "conversation",
+            group: "communication",
+            synonyms: ["response", "reply"],
+            antonyms: ["question"],
+            variants: [],
+            pos: "noun"
+        },
+
+        /* ---------- ACTIONS ---------- */
+
+        {
+            en: "create",
+            ur: "بنانا",
+            roman: "banana",
+            ja: "作成する",
+            category: "actions",
+            group: "creation",
+            synonyms: ["make", "build", "produce"],
+            antonyms: ["destroy"],
+            variants: [],
+            pos: "verb"
+        },
+        {
+            en: "change",
+            ur: "تبدیل کرنا",
+            roman: "tabdeel karna",
+            ja: "変更する",
+            category: "actions",
+            group: "modification",
+            synonyms: ["modify", "alter", "adjust"],
+            antonyms: ["preserve"],
+            variants: [],
+            pos: "verb"
+        },
+        {
+            en: "remove",
+            ur: "ہٹانا",
+            roman: "hatana",
+            ja: "削除する",
+            category: "actions",
+            group: "modification",
+            synonyms: ["delete", "erase", "eliminate"],
+            antonyms: ["add"],
+            variants: [],
+            pos: "verb"
+        },
+        {
+            en: "open",
+            ur: "کھولنا",
+            roman: "kholna",
+            ja: "開く",
+            category: "actions",
+            group: "control",
+            synonyms: ["launch", "start"],
+            antonyms: ["close"],
+            variants: [],
+            pos: "verb"
+        },
+        {
+            en: "close",
+            ur: "بند کرنا",
+            roman: "band karna",
+            ja: "閉じる",
+            category: "actions",
+            group: "control",
+            synonyms: ["shut", "finish"],
+            antonyms: ["open"],
+            variants: [],
+            pos: "verb"
+        },
+        {
+            en: "search",
+            ur: "تلاش کرنا",
+            roman: "talash karna",
+            ja: "検索する",
+            category: "actions",
+            group: "research",
+            synonyms: ["find", "look for", "seek"],
+            antonyms: [],
+            variants: [],
+            pos: "verb"
+        },
+        {
+            en: "stop",
+            ur: "رکنا",
+            roman: "rukna",
+            ja: "止まる",
+            category: "actions",
+            group: "control",
+            synonyms: ["halt", "pause"],
+            antonyms: ["continue", "start"],
+            variants: [],
+            pos: "verb"
+        },
+        {
+            en: "continue",
+            ur: "جاری رکھنا",
+            roman: "jari rakhna",
+            ja: "続ける",
+            category: "actions",
+            group: "control",
+            synonyms: ["proceed", "carry on"],
+            antonyms: ["stop", "finish"],
+            variants: [],
+            pos: "verb"
+        },
+        {
+            en: "help",
+            ur: "مدد",
+            roman: "madad",
+            ja: "助ける",
+            category: "actions",
+            group: "assistance",
+            synonyms: ["assist", "support", "aid"],
+            antonyms: ["hinder"],
+            variants: [],
+            pos: "verb"
+        },
+
+        /* ---------- EMOTIONS ---------- */
+
+        {
+            en: "happy",
+            ur: "خوش",
+            roman: "khush",
+            ja: "幸せ",
+            category: "emotions",
+            group: "positive",
+            synonyms: ["glad", "joyful", "cheerful", "pleased"],
+            antonyms: ["sad", "unhappy"],
+            variants: [],
+            pos: "adjective"
+        },
+        {
+            en: "sad",
+            ur: "اداس",
+            roman: "udas",
+            ja: "悲しい",
+            category: "emotions",
+            group: "negative",
+            synonyms: ["unhappy", "sorrowful"],
+            antonyms: ["happy", "cheerful"],
+            variants: [],
+            pos: "adjective"
+        },
+        {
+            en: "angry",
+            ur: "غصے میں",
+            roman: "ghusse mein",
+            ja: "怒っている",
+            category: "emotions",
+            group: "negative",
+            synonyms: ["mad", "annoyed", "irritated"],
+            antonyms: ["calm", "peaceful"],
+            variants: [],
+            pos: "adjective"
+        },
+        {
+            en: "confused",
+            ur: "الجھن میں",
+            roman: "uljhan mein",
+            ja: "混乱している",
+            category: "emotions",
+            group: "uncertainty",
+            synonyms: ["uncertain", "puzzled"],
+            antonyms: ["clear", "certain"],
+            variants: [],
+            pos: "adjective"
+        },
+        {
+            en: "excited",
+            ur: "پرجوش",
+            roman: "purjosh",
+            ja: "わくわくしている",
+            category: "emotions",
+            group: "positive",
+            synonyms: ["enthusiastic", "eager"],
+            antonyms: ["uninterested"],
+            variants: [],
+            pos: "adjective"
+        },
+        {
+            en: "afraid",
+            ur: "خوفزدہ",
+            roman: "khaufzada",
+            ja: "怖い",
+            category: "emotions",
+            group: "fear",
+            synonyms: ["scared", "frightened"],
+            antonyms: ["brave", "confident"],
+            variants: [],
+            pos: "adjective"
+        },
+
+        /* ---------- KNOWLEDGE ---------- */
+
+        {
+            en: "important",
+            ur: "اہم",
+            roman: "aham",
+            ja: "重要",
+            category: "knowledge",
+            group: "importance",
+            synonyms: ["significant", "essential", "crucial"],
+            antonyms: ["unimportant", "trivial"],
+            variants: [],
+            pos: "adjective"
+        },
+        {
+            en: "difference",
+            ur: "فرق",
+            roman: "farq",
+            ja: "違い",
+            category: "knowledge",
+            group: "comparison",
+            synonyms: ["distinction", "contrast"],
+            antonyms: ["similarity"],
+            variants: [],
+            pos: "noun"
+        },
+        {
+            en: "example",
+            ur: "مثال",
+            roman: "misal",
+            ja: "例",
+            category: "knowledge",
+            group: "learning",
+            synonyms: ["instance", "sample"],
+            antonyms: [],
+            variants: [],
+            pos: "noun"
+        },
+        {
+            en: "advantage",
+            ur: "فائدہ",
+            roman: "faida",
+            ja: "利点",
+            category: "knowledge",
+            group: "comparison",
+            synonyms: ["benefit", "strength", "merit"],
+            antonyms: ["disadvantage", "drawback"],
+            variants: [],
+            pos: "noun"
+        },
+        {
+            en: "disadvantage",
+            ur: "نقصان",
+            roman: "nuqsan",
+            ja: "欠点",
+            category: "knowledge",
+            group: "comparison",
+            synonyms: ["drawback", "weakness"],
+            antonyms: ["advantage", "benefit"],
+            variants: [],
+            pos: "noun"
+        },
+        {
+            en: "reason",
+            ur: "وجہ",
+            roman: "wajah",
+            ja: "理由",
+            category: "knowledge",
+            group: "reasoning",
+            synonyms: ["cause", "explanation"],
+            antonyms: [],
+            variants: [],
+            pos: "noun"
+        },
+        {
+            en: "result",
+            ur: "نتیجہ",
+            roman: "nateeja",
+            ja: "結果",
+            category: "knowledge",
+            group: "reasoning",
+            synonyms: ["outcome", "consequence"],
+            antonyms: ["cause"],
+            variants: [],
+            pos: "noun"
+        },
+        {
+            en: "method",
+            ur: "طریقہ",
+            roman: "tareeqa",
+            ja: "方法",
+            category: "knowledge",
+            group: "learning",
+            synonyms: ["technique", "approach", "procedure"],
+            antonyms: [],
+            variants: [],
+            pos: "noun"
+        },
+        {
+            en: "knowledge",
+            ur: "علم",
+            roman: "ilm",
+            ja: "知識",
+            category: "knowledge",
+            group: "learning",
+            synonyms: ["understanding", "awareness"],
+            antonyms: ["ignorance"],
+            variants: [],
+            pos: "noun"
+        },
+
+        /* ---------- TIME ---------- */
+
+        {
+            en: "today",
+            ur: "آج",
+            roman: "aaj",
+            ja: "今日",
+            category: "time",
+            group: "days",
+            synonyms: [],
+            antonyms: ["yesterday", "tomorrow"],
+            variants: [],
+            pos: "adverb"
+        },
+        {
+            en: "tomorrow",
+            ur: "کل",
+            roman: "kal",
+            ja: "明日",
+            category: "time",
+            group: "days",
+            synonyms: [],
+            antonyms: ["yesterday"],
+            variants: [],
+            pos: "adverb"
+        },
+        {
+            en: "yesterday",
+            ur: "گزشتہ کل",
+            roman: "guzishta kal",
+            ja: "昨日",
+            category: "time",
+            group: "days",
+            synonyms: [],
+            antonyms: ["tomorrow"],
+            variants: [],
+            pos: "adverb"
+        },
+        {
+            en: "morning",
+            ur: "صبح",
+            roman: "subah",
+            ja: "朝",
+            category: "time",
+            group: "day_periods",
+            synonyms: ["dawn"],
+            antonyms: ["evening", "night"],
+            variants: [],
+            pos: "noun"
+        },
+        {
+            en: "evening",
+            ur: "شام",
+            roman: "shaam",
+            ja: "夕方",
+            category: "time",
+            group: "day_periods",
+            synonyms: ["dusk"],
+            antonyms: ["morning"],
+            variants: [],
+            pos: "noun"
+        },
+        {
+            en: "night",
+            ur: "رات",
+            roman: "raat",
+            ja: "夜",
+            category: "time",
+            group: "day_periods",
+            synonyms: [],
+            antonyms: ["day"],
+            variants: [],
+            pos: "noun"
+        },
+
+        /* ---------- NUMBERS ---------- */
+
+        {
+            en: "one",
+            ur: "ایک",
+            roman: "aik",
+            ja: "一",
+            category: "numbers",
+            group: "basic_numbers",
+            synonyms: [],
+            antonyms: [],
+            variants: ["ek"],
+            pos: "number"
+        },
+        {
+            en: "two",
+            ur: "دو",
+            roman: "do",
+            ja: "二",
+            category: "numbers",
+            group: "basic_numbers",
+            synonyms: [],
+            antonyms: [],
+            variants: [],
+            pos: "number"
+        },
+        {
+            en: "three",
+            ur: "تین",
+            roman: "teen",
+            ja: "三",
+            category: "numbers",
+            group: "basic_numbers",
+            synonyms: [],
+            antonyms: [],
+            variants: [],
+            pos: "number"
+        },
+        {
+            en: "four",
+            ur: "چار",
+            roman: "char",
+            ja: "四",
+            category: "numbers",
+            group: "basic_numbers",
+            synonyms: [],
+            antonyms: [],
+            variants: [],
+            pos: "number"
+        },
+        {
+            en: "five",
+            ur: "پانچ",
+            roman: "paanch",
+            ja: "五",
+            category: "numbers",
+            group: "basic_numbers",
+            synonyms: [],
+            antonyms: [],
+            variants: [],
+            pos: "number"
+        },
+        {
+            en: "ten",
+            ur: "دس",
+            roman: "das",
+            ja: "十",
+            category: "numbers",
+            group: "basic_numbers",
+            synonyms: [],
+            antonyms: [],
+            variants: [],
+            pos: "number"
+        },
+
+        /* ---------- TECHNOLOGY ---------- */
+
+        {
+            en: "computer",
+            ur: "کمپیوٹر",
+            roman: "computer",
+            ja: "コンピューター",
+            category: "technology",
+            group: "devices",
+            synonyms: ["PC", "machine"],
+            antonyms: [],
+            variants: ["computor"],
+            pos: "noun"
+        },
+        {
+            en: "software",
+            ur: "سافٹ ویئر",
+            roman: "software",
+            ja: "ソフトウェア",
+            category: "technology",
+            group: "computing",
+            synonyms: ["program", "application"],
+            antonyms: ["hardware"],
+            variants: [],
+            pos: "noun"
+        },
+        {
+            en: "hardware",
+            ur: "ہارڈ ویئر",
+            roman: "hardware",
+            ja: "ハードウェア",
+            category: "technology",
+            group: "computing",
+            synonyms: ["physical components"],
+            antonyms: ["software"],
+            variants: [],
+            pos: "noun"
+        },
+        {
+            en: "internet",
+            ur: "انٹرنیٹ",
+            roman: "internet",
+            ja: "インターネット",
+            category: "technology",
+            group: "networking",
+            synonyms: ["web", "online network"],
+            antonyms: ["offline"],
+            variants: ["net"],
+            pos: "noun"
+        },
+        {
+            en: "artificial intelligence",
+            ur: "مصنوعی ذہانت",
+            roman: "masnooi zehanat",
+            ja: "人工知能",
+            category: "technology",
+            group: "artificial_intelligence",
+            synonyms: ["AI", "machine intelligence"],
+            antonyms: [],
+            variants: ["a i"],
+            pos: "noun"
+        },
+        {
+            en: "memory",
+            ur: "میموری",
+            roman: "memory",
+            ja: "メモリ",
+            category: "technology",
+            group: "computing",
+            synonyms: ["storage", "recall"],
+            antonyms: ["forgetfulness"],
+            variants: [],
+            pos: "noun"
+        },
+        {
+            en: "database",
+            ur: "ڈیٹابیس",
+            roman: "database",
+            ja: "データベース",
+            category: "technology",
+            group: "computing",
+            synonyms: ["data store", "data collection"],
+            antonyms: [],
+            variants: [],
+            pos: "noun"
+        },
+        {
+            en: "application",
+            ur: "ایپلیکیشن",
+            roman: "application",
+            ja: "アプリケーション",
+            category: "technology",
+            group: "software",
+            synonyms: ["app", "program"],
+            antonyms: [],
+            variants: ["app"],
+            pos: "noun"
+        },
+
+        /* ---------- EDUCATION ---------- */
+
+        {
+            en: "learn",
+            ur: "سیکھنا",
+            roman: "seekhna",
+            ja: "学ぶ",
+            category: "education",
+            group: "learning",
+            synonyms: ["study", "understand"],
+            antonyms: ["forget"],
+            variants: [],
+            pos: "verb"
+        },
+        {
+            en: "teach",
+            ur: "سکھانا",
+            roman: "sikhana",
+            ja: "教える",
+            category: "education",
+            group: "learning",
+            synonyms: ["instruct", "educate"],
+            antonyms: [],
+            variants: [],
+            pos: "verb"
+        },
+        {
+            en: "student",
+            ur: "طالب علم",
+            roman: "talib ilm",
+            ja: "学生",
+            category: "education",
+            group: "people",
+            synonyms: ["learner", "pupil"],
+            antonyms: ["teacher"],
+            variants: [],
+            pos: "noun"
+        },
+        {
+            en: "teacher",
+            ur: "استاد",
+            roman: "ustad",
+            ja: "先生",
+            category: "education",
+            group: "people",
+            synonyms: ["educator", "instructor"],
+            antonyms: ["student"],
+            variants: [],
+            pos: "noun"
+        },
+        {
+            en: "school",
+            ur: "اسکول",
+            roman: "school",
+            ja: "学校",
+            category: "education",
+            group: "institutions",
+            synonyms: ["educational institution"],
+            antonyms: [],
+            variants: [],
+            pos: "noun"
+        },
+        {
+            en: "book",
+            ur: "کتاب",
+            roman: "kitab",
+            ja: "本",
+            category: "education",
+            group: "materials",
+            synonyms: ["textbook", "publication"],
+            antonyms: [],
+            variants: [],
+            pos: "noun"
+        },
+
+        /* ---------- SCIENCE ---------- */
+
+        {
+            en: "sun",
+            ur: "سورج",
+            roman: "suraj",
+            ja: "太陽",
+            category: "science",
+            group: "astronomy",
+            synonyms: ["solar star"],
+            antonyms: [],
+            variants: [],
+            pos: "noun"
+        },
+        {
+            en: "moon",
+            ur: "چاند",
+            roman: "chaand",
+            ja: "月",
+            category: "science",
+            group: "astronomy",
+            synonyms: ["lunar body"],
+            antonyms: [],
+            variants: [],
+            pos: "noun"
+        },
+        {
+            en: "earth",
+            ur: "زمین",
+            roman: "zameen",
+            ja: "地球",
+            category: "science",
+            group: "astronomy",
+            synonyms: ["world", "planet Earth"],
+            antonyms: [],
+            variants: [],
+            pos: "noun"
+        },
+        {
+            en: "water",
+            ur: "پانی",
+            roman: "pani",
+            ja: "水",
+            category: "science",
+            group: "chemistry",
+            synonyms: ["H2O"],
+            antonyms: [],
+            variants: [],
+            pos: "noun"
+        },
+        {
+            en: "oxygen",
+            ur: "آکسیجن",
+            roman: "oxygen",
+            ja: "酸素",
+            category: "science",
+            group: "chemistry",
+            synonyms: [],
+            antonyms: [],
+            variants: [],
+            pos: "noun"
+        },
+        {
+            en: "gravity",
+            ur: "کشش ثقل",
+            roman: "kashish e saqal",
+            ja: "重力",
+            category: "science",
+            group: "physics",
+            synonyms: ["gravitational force"],
+            antonyms: [],
+            variants: [],
+            pos: "noun"
+        },
+        {
+            en: "electricity",
+            ur: "بجلی",
+            roman: "bijli",
+            ja: "電気",
+            category: "science",
+            group: "physics",
+            synonyms: ["electrical energy"],
+            antonyms: [],
+            variants: [],
+            pos: "noun"
+        },
+
+        /* ---------- NATURE ---------- */
+
+        {
+            en: "tree",
+            ur: "درخت",
+            roman: "darakht",
+            ja: "木",
+            category: "nature",
+            group: "plants",
+            synonyms: [],
+            antonyms: [],
+            variants: [],
+            pos: "noun"
+        },
+        {
+            en: "flower",
+            ur: "پھول",
+            roman: "phool",
+            ja: "花",
+            category: "nature",
+            group: "plants",
+            synonyms: ["blossom"],
+            antonyms: [],
+            variants: [],
+            pos: "noun"
+        },
+        {
+            en: "river",
+            ur: "دریا",
+            roman: "darya",
+            ja: "川",
+            category: "nature",
+            group: "water",
+            synonyms: ["stream"],
+            antonyms: [],
+            variants: [],
+            pos: "noun"
+        },
+        {
+            en: "mountain",
+            ur: "پہاڑ",
+            roman: "pahaar",
+            ja: "山",
+            category: "nature",
+            group: "landforms",
+            synonyms: ["mount"],
+            antonyms: [],
+            variants: [],
+            pos: "noun"
+        },
+        {
+            en: "ocean",
+            ur: "سمندر",
+            roman: "samandar",
+            ja: "海洋",
+            category: "nature",
+            group: "water",
+            synonyms: ["sea"],
+            antonyms: [],
+            variants: [],
+            pos: "noun"
+        },
+
+        /* ---------- FOOD ---------- */
+
+        {
+            en: "food",
+            ur: "کھانا",
+            roman: "khana",
+            ja: "食べ物",
+            category: "food",
+            group: "general",
+            synonyms: ["meal", "nutrition"],
+            antonyms: [],
+            variants: [],
+            pos: "noun"
+        },
+        {
+            en: "bread",
+            ur: "روٹی",
+            roman: "roti",
+            ja: "パン",
+            category: "food",
+            group: "general",
+            synonyms: ["loaf"],
+            antonyms: [],
+            variants: [],
+            pos: "noun"
+        },
+        {
+            en: "rice",
+            ur: "چاول",
+            roman: "chawal",
+            ja: "米",
+            category: "food",
+            group: "general",
+            synonyms: [],
+            antonyms: [],
+            variants: [],
+            pos: "noun"
+        },
+        {
+            en: "milk",
+            ur: "دودھ",
+            roman: "doodh",
+            ja: "牛乳",
+            category: "food",
+            group: "drinks",
+            synonyms: [],
+            antonyms: [],
+            variants: [],
+            pos: "noun"
+        },
+        {
+            en: "fruit",
+            ur: "پھل",
+            roman: "phal",
+            ja: "果物",
+            category: "food",
+            group: "general",
+            synonyms: [],
+            antonyms: [],
+            variants: [],
+            pos: "noun"
+        },
+
+        /* ---------- DIRECTIONS ---------- */
+
+        {
+            en: "left",
+            ur: "بائیں",
+            roman: "baen",
+            ja: "左",
+            category: "directions",
+            group: "position",
+            synonyms: [],
+            antonyms: ["right"],
+            variants: [],
+            pos: "adverb"
+        },
+        {
+            en: "right",
+            ur: "دائیں",
+            roman: "daen",
+            ja: "右",
+            category: "directions",
+            group: "position",
+            synonyms: [],
+            antonyms: ["left"],
+            variants: [],
+            pos: "adverb"
+        },
+        {
+            en: "up",
+            ur: "اوپر",
+            roman: "upar",
+            ja: "上",
+            category: "directions",
+            group: "position",
+            synonyms: ["above"],
+            antonyms: ["down", "below"],
+            variants: [],
+            pos: "adverb"
+        },
+        {
+            en: "down",
+            ur: "نیچے",
+            roman: "neeche",
+            ja: "下",
+            category: "directions",
+            group: "position",
+            synonyms: ["below"],
+            antonyms: ["up", "above"],
+            variants: [],
+            pos: "adverb"
+        },
+        {
+            en: "inside",
+            ur: "اندر",
+            roman: "andar",
+            ja: "中",
+            category: "directions",
+            group: "position",
+            synonyms: ["within"],
+            antonyms: ["outside"],
+            variants: [],
+            pos: "adverb"
+        },
+        {
+            en: "outside",
+            ur: "باہر",
+            roman: "bahar",
+            ja: "外",
+            category: "directions",
+            group: "position",
+            synonyms: ["outdoors"],
+            antonyms: ["inside"],
+            variants: [],
+            pos: "adverb"
+        },
+
+        /* ---------- COMMON ADJECTIVES ---------- */
+
+        {
+            en: "big",
+            ur: "بڑا",
+            roman: "bara",
+            ja: "大きい",
+            category: "descriptions",
+            group: "size",
+            synonyms: ["large", "huge"],
+            antonyms: ["small", "tiny"],
+            variants: [],
+            pos: "adjective"
+        },
+        {
+            en: "small",
+            ur: "چھوٹا",
+            roman: "chota",
+            ja: "小さい",
+            category: "descriptions",
+            group: "size",
+            synonyms: ["little", "tiny"],
+            antonyms: ["big", "large"],
+            variants: [],
+            pos: "adjective"
+        },
+        {
+            en: "fast",
+            ur: "تیز",
+            roman: "tez",
+            ja: "速い",
+            category: "descriptions",
+            group: "speed",
+            synonyms: ["quick", "rapid"],
+            antonyms: ["slow"],
+            variants: [],
+            pos: "adjective"
+        },
+        {
+            en: "slow",
+            ur: "آہستہ",
+            roman: "ahista",
+            ja: "遅い",
+            category: "descriptions",
+            group: "speed",
+            synonyms: ["gradual"],
+            antonyms: ["fast", "quick"],
+            variants: [],
+            pos: "adjective"
+        },
+        {
+            en: "good",
+            ur: "اچھا",
+            roman: "acha",
+            ja: "良い",
+            category: "descriptions",
+            group: "quality",
+            synonyms: ["nice", "excellent", "fine"],
+            antonyms: ["bad", "poor"],
+            variants: ["achha"],
+            pos: "adjective"
+        },
+        {
+            en: "bad",
+            ur: "برا",
+            roman: "bura",
+            ja: "悪い",
+            category: "descriptions",
+            group: "quality",
+            synonyms: ["poor", "awful"],
+            antonyms: ["good", "excellent"],
+            variants: [],
+            pos: "adjective"
+        },
+        {
+            en: "beautiful",
+            ur: "خوبصورت",
+            roman: "khoobsurat",
+            ja: "美しい",
+            category: "descriptions",
+            group: "appearance",
+            synonyms: ["lovely", "attractive"],
+            antonyms: ["ugly"],
+            variants: [],
+            pos: "adjective"
+        },
+
+        /* ---------- WORK AND PRODUCTIVITY ---------- */
+
+        {
+            en: "work",
+            ur: "کام",
+            roman: "kaam",
+            ja: "仕事",
+            category: "productivity",
+            group: "tasks",
+            synonyms: ["task", "job"],
+            antonyms: ["rest"],
+            variants: [],
+            pos: "noun"
+        },
+        {
+            en: "task",
+            ur: "کام",
+            roman: "kaam",
+            ja: "タスク",
+            category: "productivity",
+            group: "tasks",
+            synonyms: ["assignment", "job", "duty"],
+            antonyms: [],
+            variants: [],
+            pos: "noun"
+        },
+        {
+            en: "schedule",
+            ur: "شیڈول",
+            roman: "schedule",
+            ja: "予定",
+            category: "productivity",
+            group: "planning",
+            synonyms: ["timetable", "plan"],
+            antonyms: [],
+            variants: [],
+            pos: "noun"
+        },
+        {
+            en: "goal",
+            ur: "مقصد",
+            roman: "maqsad",
+            ja: "目標",
+            category: "productivity",
+            group: "planning",
+            synonyms: ["target", "objective"],
+            antonyms: [],
+            variants: [],
+            pos: "noun"
+        },
+        {
+            en: "complete",
+            ur: "مکمل کرنا",
+            roman: "mukammal karna",
+            ja: "完了する",
+            category: "productivity",
+            group: "tasks",
+            synonyms: ["finish", "accomplish"],
+            antonyms: ["begin", "start"],
+            variants: [],
+            pos: "verb"
+        },
+
+        /* ---------- SECURITY ---------- */
+
+        {
+            en: "secure",
+            ur: "محفوظ",
+            roman: "mehfooz",
+            ja: "安全",
+            category: "security",
+            group: "protection",
+            synonyms: ["safe", "protected"],
+            antonyms: ["unsafe", "vulnerable"],
+            variants: [],
+            pos: "adjective"
+        },
+        {
+            en: "privacy",
+            ur: "رازداری",
+            roman: "raazdari",
+            ja: "プライバシー",
+            category: "security",
+            group: "protection",
+            synonyms: ["confidentiality"],
+            antonyms: ["exposure"],
+            variants: [],
+            pos: "noun"
+        },
+        {
+            en: "permission",
+            ur: "اجازت",
+            roman: "ijazat",
+            ja: "許可",
+            category: "security",
+            group: "access",
+            synonyms: ["authorization", "approval"],
+            antonyms: ["denial"],
+            variants: [],
+            pos: "noun"
+        },
+        {
+            en: "password",
+            ur: "پاس ورڈ",
+            roman: "password",
+            ja: "パスワード",
+            category: "security",
+            group: "access",
+            synonyms: ["passphrase"],
+            antonyms: [],
+            variants: [],
+            pos: "noun"
+        },
+
+        /* ---------- CONNECTORS AND LOGIC ---------- */
+
+        {
+            en: "and",
+            ur: "اور",
+            roman: "aur",
+            ja: "そして",
+            category: "grammar",
+            group: "connectors",
+            synonyms: [],
+            antonyms: [],
+            variants: [],
+            pos: "conjunction"
+        },
+        {
+            en: "but",
+            ur: "لیکن",
+            roman: "lekin",
+            ja: "しかし",
+            category: "grammar",
+            group: "connectors",
+            synonyms: ["however", "although"],
+            antonyms: [],
+            variants: [],
+            pos: "conjunction"
+        },
+        {
+            en: "because",
+            ur: "کیونکہ",
+            roman: "kyunke",
+            ja: "なぜなら",
+            category: "grammar",
+            group: "connectors",
+            synonyms: ["since", "as"],
+            antonyms: [],
+            variants: [],
+            pos: "conjunction"
+        },
+        {
+            en: "if",
+            ur: "اگر",
+            roman: "agar",
+            ja: "もし",
+            category: "grammar",
+            group: "connectors",
+            synonyms: [],
+            antonyms: [],
+            variants: [],
+            pos: "conjunction"
+        },
+        {
+            en: "then",
+            ur: "پھر",
+            roman: "phir",
+            ja: "それから",
+            category: "grammar",
+            group: "connectors",
+            synonyms: ["next", "afterward"],
+            antonyms: [],
+            variants: [],
+            pos: "adverb"
+        }
+
+    ];
+
+    /* =====================================================
+       3. INDEXES
+    ===================================================== */
+
+    const categoryIndex = new Map();
+    const groupIndex = new Map();
+    const wordIndex = new Map();
+
+    function addToIndex(map, key, entry) {
+        if (!map.has(key)) map.set(key, []);
+        map.get(key).push(entry);
+    }
+
+    function registerTerm(term, entry, language, type) {
+        const normalized = normalize(term);
+
+        if (!normalized) return;
+
+        addToIndex(wordIndex, normalized, {
+            entry,
+            language,
+            type,
+            term: normalized
+        });
+    }
+
+    function buildIndexes() {
+        for (const entry of DATABASE) {
+            addToIndex(categoryIndex, entry.category, entry);
+            addToIndex(groupIndex, entry.group, entry);
+
+            registerTerm(entry.en, entry, "en", "primary");
+            registerTerm(entry.ur, entry, "ur", "primary");
+            registerTerm(entry.roman, entry, "roman", "primary");
+            registerTerm(entry.ja, entry, "ja", "primary");
+
+            for (const word of entry.synonyms || []) {
+                registerTerm(word, entry, "en", "synonym");
+            }
+
+            for (const word of entry.variants || []) {
+                registerTerm(word, entry, "en", "variant");
+            }
+
+            for (const word of entry.antonyms || []) {
+                registerTerm(word, entry, "en", "antonym");
+            }
+        }
+    }
+
+    buildIndexes();
+
+    /* =====================================================
+       4. LOOKUP
+    ===================================================== */
+
+    function findEntries(word) {
+        const key = normalize(word);
+        return (wordIndex.get(key) || []).slice();
+    }
+
+    function findMatches(text) {
+        const normalized = normalize(text);
+        const romanNormalized = normalizeRomanUrdu(text);
+
+        if (!normalized) return [];
+
+        const matches = [];
+        const seen = new Set();
+
+        for (const [term, records] of wordIndex.entries()) {
+            const paddedText = " " + normalized + " ";
+            const paddedRoman = " " + romanNormalized + " ";
+            const paddedTerm = " " + term + " ";
+
+            const found =
+                paddedText.includes(paddedTerm) ||
+                paddedRoman.includes(paddedTerm);
+
+            if (!found) continue;
+
+            for (const record of records) {
+                const key =
+                    record.entry.en + "|" +
+                    record.entry.category + "|" +
+                    record.language;
+
+                if (seen.has(key)) continue;
+                seen.add(key);
+
+                matches.push({
+                    word: record.term,
+                    english: record.entry.en,
+                    urdu: record.entry.ur,
+                    romanUrdu: record.entry.roman,
+                    japanese: record.entry.ja,
+                    language: record.language,
+                    type: record.type,
+                    category: record.entry.category,
+                    group: record.entry.group,
+                    pos: record.entry.pos
+                });
+            }
+        }
+
+        return matches.sort((a, b) =>
+            b.word.length - a.word.length
+        );
+    }
+
+    function getCategory(word) {
+        const records = findEntries(word);
+
+        return records.length
+            ? records[0].entry.category
+            : null;
+    }
+
+    function getGroupForWord(word) {
+        const records = findEntries(word);
+
+        return records.length
+            ? records[0].entry.group
+            : null;
+    }
+
+    function getGroups(category) {
+        if (category) {
+            const entries = categoryIndex.get(
+                normalize(category)
+            ) || [];
+
+            return [...new Set(entries.map(entry => entry.group))];
+        }
+
+        return [...groupIndex.keys()];
+    }
+
+    function hasCategory(category) {
+        return categoryIndex.has(normalize(category));
+    }
+
+    /* =====================================================
+       5. SYNONYMS AND ANTONYMS
+    ===================================================== */
+
+    function getSynonyms(word, category = null) {
+        const records = findEntries(word);
+        const results = new Set();
+
+        for (const record of records) {
+            const entry = record.entry;
+
+            if (
+                category &&
+                entry.category !== normalize(category)
+            ) {
+                continue;
+            }
+
+            for (const synonym of entry.synonyms || []) {
+                results.add(synonym);
+            }
+
+            if (entry.en !== normalize(word)) {
+                results.add(entry.en);
+            }
+        }
+
+        return [...results].filter(item =>
+            normalize(item) !== normalize(word)
+        );
+    }
+
+    function getAntonyms(word, category = null) {
+        const records = findEntries(word);
+        const results = new Set();
+
+        for (const record of records) {
+            const entry = record.entry;
+
+            if (
+                category &&
+                entry.category !== normalize(category)
+            ) {
+                continue;
+            }
+
+            for (const antonym of entry.antonyms || []) {
+                results.add(antonym);
+            }
+        }
+
+        return [...results];
+    }
+
+    /* =====================================================
+       6. VOCABULARY EXPANSION
+    ===================================================== */
+
+    function expand(text) {
+        const original = String(text ?? "");
+        const matches = findMatches(original);
+
+        const expanded = new Set();
+
+        for (const match of matches) {
+            expanded.add(match.english);
+
+            for (const synonym of getSynonyms(match.english)) {
+                expanded.add(synonym);
+            }
+        }
+
+        return {
+            original,
+            expanded: [...expanded],
+            matches
+        };
+    }
+
+    /* =====================================================
+       7. LANGUAGE EQUIVALENTS
+    ===================================================== */
+
+    function getEquivalent(word, targetLanguage = "en") {
+        const records = findEntries(word);
+
+        if (!records.length) {
+            return {
+                success: false,
+                text: String(word ?? ""),
+                language: targetLanguage,
+                message: "No vocabulary equivalent found."
+            };
+        }
+
+        const entry = records[0].entry;
+
+        const fields = {
+            en: entry.en,
+            ur: entry.ur,
+            roman: entry.roman,
+            ja: entry.ja
+        };
+
+        const result = fields[targetLanguage];
+
+        if (!result) {
+            return {
+                success: false,
+                text: String(word ?? ""),
+                language: targetLanguage,
+                message: "Unsupported target language."
+            };
+        }
+
+        return {
+            success: true,
+            text: result,
+            language: targetLanguage,
+            source: entry.en,
+            category: entry.category
+        };
+    }
+
+    function getEntry(word) {
+        const records = findEntries(word);
+
+        if (!records.length) return null;
+
+        return {
+            ...records[0].entry,
+            synonyms: [...(records[0].entry.synonyms || [])],
+            antonyms: [...(records[0].entry.antonyms || [])],
+            variants: [...(records[0].entry.variants || [])]
+        };
+    }
+
+    /* =====================================================
+       8. CATEGORY DATA
+    ===================================================== */
+
+    function getAll() {
+        const copy = {};
+
+        for (const [category, entries] of categoryIndex.entries()) {
+            copy[category] = {};
+
+            for (const entry of entries) {
+                copy[category][entry.group] ||= [];
+
+                copy[category][entry.group].push({
+                    ...entry,
+                    synonyms: [...(entry.synonyms || [])],
+                    antonyms: [...(entry.antonyms || [])],
+                    variants: [...(entry.variants || [])]
+                });
+            }
+        }
+
+        return copy;
+    }
+
+    function getAllEntries() {
+        return DATABASE.map(entry => ({
+            ...entry,
+            synonyms: [...(entry.synonyms || [])],
+            antonyms: [...(entry.antonyms || [])],
+            variants: [...(entry.variants || [])]
+        }));
+    }
+
+    /* =====================================================
+       9. STATUS
+    ===================================================== */
+
+    function getStatus() {
+        const categories = [...categoryIndex.keys()];
+        const groups = [...groupIndex.keys()];
+
+        return {
+            name: "AETHRA Vocabulary Engine",
+            version: VERSION,
+            available: true,
+
+            languages: {
+                english: true,
+                urdu: true,
+                romanUrdu: true,
+                japanese: true
+            },
+
+            languageNames: LANGUAGES,
+
+            categories: categories.length,
+            categoryNames: categories,
+
+            groups: groups.length,
+            vocabularyEntries: DATABASE.length,
+            indexedTerms: wordIndex.size,
+
+            capabilities: {
+                multilingualVocabulary: true,
+                synonyms: true,
+                antonyms: true,
+                spellingVariants: true,
+                categoryMatching: true,
+                phraseMatching: true,
+                wordNormalization: true,
+                vocabularyExpansion: true,
+                languageEquivalents: true,
+                contextMetadata: true
+            },
+
+            translationSupported: false,
+            fullTranslationEngine: false,
+            responseLanguage: "English"
+        };
+    }
+
+    /* =====================================================
+       10. PUBLIC API
+    ===================================================== */
+
+    const AethraVocabulary = Object.freeze({
+
+        version: VERSION,
+
+        normalize,
+        normalizeRomanUrdu,
+        tokenize,
+        detectScript,
+
+        findEntries,
+        findMatches,
+        getEntry,
+
+        getCategory,
+        getGroupForWord,
+        getGroups,
+        hasCategory,
+
+        getSynonyms,
+        getAntonyms,
+
+        expand,
+
+        getEquivalent,
+
+        getAll,
+        getAllEntries,
+
+        getStatus
+    });
+
+    global.AethraVocabulary = AethraVocabulary;
+
+    console.log(
+        "AETHRA Vocabulary Engine V" + VERSION +
+        " loaded successfully.",
+        getStatus()
+    );
+
+})(window);
+
+/* =============== END AETHRA VOCABULARY V2.0 =============== */

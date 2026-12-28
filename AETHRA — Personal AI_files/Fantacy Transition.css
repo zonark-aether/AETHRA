@@ -1,0 +1,291 @@
+
+/* =====================================================
+   FANTASY WORLD — FULL-SCREEN MAGICAL DISSOLVE
+   Version 2.0
+   ===================================================== */
+
+#fantasyWorldTransition {
+    position: fixed !important;
+    inset: 0 !important;
+
+    width: 100vw !important;
+    height: 100vh !important;
+    height: 100dvh !important;
+
+    min-width: 100% !important;
+    min-height: 100% !important;
+    max-width: none !important;
+    max-height: none !important;
+
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+
+    transform: none !important;
+
+    z-index: 30000;
+
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    overflow: hidden;
+    box-sizing: border-box;
+    isolation: isolate;
+
+    background:
+        radial-gradient(
+            ellipse at center,
+            rgba(255, 255, 245, 1) 0%,
+            rgba(255, 239, 190, 0.98) 22%,
+            rgba(225, 184, 105, 0.98) 55%,
+            rgba(111, 75, 39, 0.99) 100%
+        );
+
+    opacity: 0;
+    pointer-events: none;
+    visibility: visible;
+}
+
+#fantasyWorldTransition[hidden] {
+    display: none !important;
+}
+
+/* Full-screen transition activation */
+
+#fantasyWorldTransition.fw-entering,
+#fantasyWorldTransition.fw-returning {
+    display: flex;
+    opacity: 1;
+    pointer-events: all;
+    visibility: visible;
+}
+
+/* The viewport stays full-size.
+   Only its visual contents animate. */
+
+#fantasyWorldTransition.fw-entering {
+    animation: fwPortalEnter 7s ease-in-out forwards;
+}
+
+#fantasyWorldTransition.fw-returning {
+    animation: fwPortalReturn 7s ease-in-out forwards;
+}
+
+/* =====================================================
+   GOLDEN ENERGY RINGS
+   ===================================================== */
+
+#fantasyWorldTransition .fw-magic-ring {
+    position: absolute;
+
+    width: min(78vmin, 88vw);
+    aspect-ratio: 1;
+
+    border: 3px solid rgba(255, 239, 190, 0.95);
+    border-radius: 50%;
+
+    box-shadow:
+        0 0 18px rgba(255, 226, 160, 0.95),
+        0 0 45px rgba(255, 218, 135, 0.65),
+        inset 0 0 22px rgba(255, 226, 160, 0.55);
+
+    pointer-events: none;
+}
+
+#fantasyWorldTransition .fw-ring-one {
+    animation: fwRingSpin 3s linear infinite;
+}
+
+#fantasyWorldTransition .fw-ring-two {
+    width: min(56vmin, 65vw);
+
+    border-width: 2px;
+    border-style: dashed;
+
+    animation: fwRingSpinReverse 2.4s linear infinite;
+}
+
+/* =====================================================
+   GOLDEN CORE
+   ===================================================== */
+
+#fantasyWorldTransition .fw-magic-core {
+    position: relative;
+    z-index: 2;
+
+    width: min(22vmin, 25vw);
+    aspect-ratio: 1;
+
+    border-radius: 50%;
+
+    background: radial-gradient(
+        circle,
+        #ffffff 0%,
+        #fffdf0 25%,
+        #fff1c3 48%,
+        #e8bd6d 72%,
+        transparent 100%
+    );
+
+    box-shadow:
+        0 0 35px 15px rgba(255, 239, 190, 0.9),
+        0 0 100px 40px rgba(255, 205, 110, 0.65),
+        0 0 180px 65px rgba(255, 239, 190, 0.35);
+
+    animation: fwCorePulse 1.2s ease-in-out infinite alternate;
+}
+
+/* =====================================================
+   FULL-SCREEN MAGIC PARTICLES
+   ===================================================== */
+
+#fantasyWorldTransition .fw-magic-particles {
+    position: absolute;
+    inset: -20%;
+
+    z-index: 3;
+
+    background-image:
+        radial-gradient(
+            circle,
+            rgba(255, 255, 235, 0.95) 1px,
+            transparent 3px
+        ),
+        radial-gradient(
+            circle,
+            rgba(234, 196, 119, 0.95) 1.5px,
+            transparent 3px
+        );
+
+    background-size: 65px 65px, 95px 95px;
+
+    opacity: 0.8;
+    pointer-events: none;
+
+    animation: fwParticles 2s linear infinite;
+}
+
+/* =====================================================
+   FULL-SCREEN DISSOLVE ANIMATION
+   No scaling of the transition container.
+   It fills the screen until the destination changes.
+   ===================================================== */
+
+@keyframes fwPortalEnter {
+
+    0% {
+        opacity: 0;
+        backdrop-filter: blur(0px) brightness(1);
+    }
+
+    20% {
+        opacity: 0.25;
+        backdrop-filter: blur(3px) brightness(1.1);
+    }
+
+    55% {
+        opacity: 0.85;
+        backdrop-filter: blur(9px) brightness(1.25);
+    }
+
+    80% {
+        opacity: 1;
+        backdrop-filter: blur(14px) brightness(1.35);
+    }
+
+    100% {
+        opacity: 1;
+        backdrop-filter: blur(16px) brightness(1.2);
+    }
+
+}
+
+@keyframes fwPortalReturn {
+
+    0% {
+        opacity: 0;
+        backdrop-filter: blur(0px) brightness(1);
+    }
+
+    20% {
+        opacity: 0.25;
+        backdrop-filter: blur(3px) brightness(1.1);
+    }
+
+    55% {
+        opacity: 0.85;
+        backdrop-filter: blur(9px) brightness(1.25);
+    }
+
+    80% {
+        opacity: 1;
+        backdrop-filter: blur(14px) brightness(1.35);
+    }
+
+    100% {
+        opacity: 1;
+        backdrop-filter: blur(16px) brightness(1.2);
+    }
+
+}
+
+/* =====================================================
+   INNER ANIMATIONS
+   ===================================================== */
+
+@keyframes fwRingSpin {
+    from {
+        transform: rotate(0deg);
+    }
+
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+@keyframes fwRingSpinReverse {
+    from {
+        transform: rotate(360deg);
+    }
+
+    to {
+        transform: rotate(0deg);
+    }
+}
+
+@keyframes fwCorePulse {
+    from {
+        transform: scale(0.85);
+    }
+
+    to {
+        transform: scale(1.15);
+    }
+}
+
+@keyframes fwParticles {
+    from {
+        transform: rotate(0deg) scale(1);
+    }
+
+    to {
+        transform: rotate(360deg) scale(1.2);
+    }
+}
+
+/* =====================================================
+   REDUCED MOTION
+   ===================================================== */
+
+@media (prefers-reduced-motion: reduce) {
+
+    #fantasyWorldTransition.fw-entering,
+    #fantasyWorldTransition.fw-returning {
+        animation-duration: 0.3s;
+    }
+
+}
+
+

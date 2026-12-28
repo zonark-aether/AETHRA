@@ -1,0 +1,368 @@
+
+"use strict";
+
+/* =========================================
+   AETHRA DEVICE COMMAND
+   Version 2.0
+========================================= */
+
+(() => {
+
+    const DeviceCommand = {
+
+        version: "2.0",
+
+        normalize(input) {
+            return String(input || "")
+                .toLowerCase()
+                .trim()
+                .replace(/[.,!?]/g, "")
+                .replace(/\s+/g, " ");
+        },
+
+        result(text, success = true) {
+            return {
+                handled: true,
+                success,
+                message: text
+            };
+        },
+
+        failure(text) {
+            return this.result(text, false);
+        },
+
+        focusElement(id) {
+            const element = document.getElementById(id);
+
+            if (!element) return false;
+
+            element.scrollIntoView({
+                behavior: "smooth",
+                block: "center"
+            });
+
+            return true;
+        },
+
+        openDeviceCenter() {
+            const opened = window.AETHRAPortal?.navigateTo("devices");
+
+            if (opened) {
+                return this.result("Device Control Center opened.");
+            }
+
+            const mounted =
+                this.focusElement("deviceControlMount");
+
+            return mounted
+                ? this.result("Device Control Center located.")
+                : this.failure("Device Control Center is unavailable.");
+        },
+
+        async getDeviceInformation() {
+
+            if (
+                window.AETHRADesktop &&
+                typeof window.AETHRADesktop.getSystemInfo === "function"
+            ) {
+                try {
+                    const info =
+                        await window.AETHRADesktop.getSystemInfo();
+
+                    if (info) {
+                        const memoryGB =
+                            (info.totalMemory / 1073741824).toFixed(1);
+
+                        const freeGB =
+                            (info.freeMemory / 1073741824).toFixed(1);
+
+                        return this.result(
+                            "Here is your system information:\n\n" +
+                            "Operating System: " + info.operatingSystem +
+                            "\nWindows Version: " + info.release +
+                            "\nComputer: " + info.hostname +
+                            "\nProcessor: " + info.cpu +
+                            "\nCPU Cores: " + info.cpuCores +
+                            "\nTotal RAM: " + memoryGB + " GB" +
+                            "\nAvailable RAM: " + freeGB + " GB" +
+                            "\nArchitecture: " + info.architecture
+                        );
+                    }
+
+                } catch (error) {
+                    console.error("System information error:", error);
+                }
+            }
+
+            if (window.AETHRADeviceControl) {
+                window.AETHRADeviceControl.updateDeviceInfo();
+
+                return this.result(
+                    "Device information has been refreshed in Device Control Center."
+                );
+            }
+
+            return this.failure(
+                "System information is currently unavailable."
+            );
+        },
+
+        getNetworkInformation() {
+
+            if (
+                window.AETHRADeviceControl &&
+                typeof window.AETHRADeviceControl.updateNetworkStatus === "function"
+            ) {
+                window.AETHRADeviceControl.updateNetworkStatus();
+
+                this.focusElement("deviceControlMount");
+
+                return this.result(
+                    "Network information refreshed in Device Control Center."
+                );
+            }
+
+            return this.failure(
+                "Network information is unavailable."
+            );
+        },
+
+        getScreenInformation() {
+
+            if (
+                window.AETHRADeviceControl &&
+                typeof window.AETHRADeviceControl.updateScreenInfo === "function"
+            ) {
+                window.AETHRADeviceControl.updateScreenInfo();
+
+                this.focusElement("deviceControlMount");
+
+                return this.result(
+                    "Display information refreshed."
+                );
+            }
+
+            return this.failure(
+                "Display information is unavailable."
+            );
+        },
+
+        selectFiles() {
+
+            const opened = this.openDeviceCenter();
+
+            if (!opened.success) return opened;
+
+            const input = document.querySelector(
+                "#deviceControlMount input[type='file']"
+            );
+
+            if (input) {
+                input.click();
+
+                return this.result(
+                    "The file picker has been opened. Select the files you want to share with AETHRA."
+                );
+            }
+
+            return this.failure(
+                "The file selection control could not be found."
+            );
+        },
+
+        notificationHelp(testMode = false) {
+
+            if (testMode) {
+                const button = document.querySelector(
+                    "#deviceControlMount [data-action='test-notification']"
+                );
+
+                if (button) {
+                    button.click();
+
+                    return this.result(
+                        "Notification test requested."
+                    );
+                }
+            }
+
+            this.openDeviceCenter();
+
+            return this.result(
+                "Open the Notifications section in Device Control Center to enable notifications and grant browser permission."
+            );
+        },
+
+        clipboardHelp(action = "copy") {
+
+            this.openDeviceCenter();
+
+            if (action === "read") {
+                return this.result(
+                    "Use the Read Clipboard control in Device Control Center. Browser permission may be required."
+                );
+            }
+
+            return this.result(
+                "Use the Clipboard section in Device Control Center to copy information."
+            );
+        },
+
+        mobilePairingHelp() {
+
+            this.openDeviceCenter();
+
+            return this.result(
+                "Mobile pairing is not connected yet. The Mobile Device Connection section shows its current status."
+            );
+        },
+
+        unsupportedControl(input) {
+
+            return this.failure(
+                "That hardware control is not implemented yet. I can currently show system information, network information, and display information, or open the relevant Windows Settings page."
+            );
+        },
+
+        async process(input) {
+
+            const text = this.normalize(input);
+
+            if (!text) {
+                return {
+                    handled: false,
+                    success: false,
+                    message: ""
+                };
+            }
+
+            /* DEVICE CONTROL CENTER */
+
+            if (
+                text.includes("open device control center") ||
+                text.includes("open device center") ||
+                text.includes("show device control center")
+            ) {
+                return this.openDeviceCenter();
+            }
+
+            /* SYSTEM INFORMATION */
+
+            if (
+                text === "system information" ||
+                text === "device information" ||
+                text === "computer information" ||
+                text === "show system information" ||
+                text === "show my device information" ||
+                text === "what are my pc specifications" ||
+                text === "show pc specifications"
+            ) {
+                return await this.getDeviceInformation();
+            }
+
+            /* NETWORK INFORMATION */
+
+            if (
+                text === "network information" ||
+                text === "network status" ||
+                text === "show network status" ||
+                text === "check my internet" ||
+                text === "show internet status"
+            ) {
+                return this.getNetworkInformation();
+            }
+
+            /* DISPLAY INFORMATION */
+
+            if (
+                text === "screen information" ||
+                text === "display information" ||
+                text === "show screen information" ||
+                text === "show display information"
+            ) {
+                return this.getScreenInformation();
+            }
+
+            /* FILE ACCESS */
+
+            if (
+                text === "select files" ||
+                text === "choose files" ||
+                text === "open file picker" ||
+                text === "let me select files"
+            ) {
+                return this.selectFiles();
+            }
+
+            /* NOTIFICATIONS */
+
+            if (
+                text === "enable notifications" ||
+                text === "notification settings" ||
+                text === "open notifications"
+            ) {
+                return this.notificationHelp();
+            }
+
+            if (
+                text === "test notification" ||
+                text === "send test notification"
+            ) {
+                return this.notificationHelp(true);
+            }
+
+            /* CLIPBOARD */
+
+            if (
+                text === "read clipboard" ||
+                text === "check clipboard"
+            ) {
+                return this.clipboardHelp("read");
+            }
+
+            if (
+                text === "copy clipboard" ||
+                text === "clipboard settings" ||
+                text === "open clipboard"
+            ) {
+                return this.clipboardHelp("copy");
+            }
+
+            /* MOBILE CONNECTION */
+
+            if (
+                text === "connect my phone" ||
+                text === "connect mobile" ||
+                text === "mobile pairing" ||
+                text === "pair my phone" ||
+                text === "open mobile connection"
+            ) {
+                return this.mobilePairingHelp();
+            }
+
+            /* NOT YET IMPLEMENTED HARDWARE CONTROLS */
+
+            if (
+                /\b(volume|brightness|bluetooth|wi fi|wifi|mute|unmute)\b/.test(text)
+            ) {
+                return this.unsupportedControl(text);
+            }
+
+            return {
+                handled: false,
+                success: false,
+                message: ""
+            };
+        }
+
+    };
+
+    window.AETHRADeviceCommand = DeviceCommand;
+
+    console.log(
+        "AETHRA Device Command v2.0 initialized."
+    );
+
+})();
+

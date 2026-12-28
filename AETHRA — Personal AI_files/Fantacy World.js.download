@@ -1,0 +1,343 @@
+
+"use strict";
+
+(() => {
+    const DEFAULT_KINGDOM_NAME = "Zonark Federation";
+    const KINGDOM_STORAGE_KEY = "fantasyWorld_kingdomName";
+
+    const elements = {
+        kingdomName: document.getElementById("kingdomName"),
+        settingsButton: document.getElementById("kingdomSettingsBtn"),
+
+        settingsPanel: document.getElementById("kingdomSettingsPanel"),
+        settingsInput: document.getElementById("kingdomNameInput"),
+
+        saveButton: document.getElementById("saveKingdomNameBtn"),
+        cancelButton: document.getElementById("cancelKingdomSettingsBtn"),
+
+        settingsMessage: document.getElementById("kingdomSettingsMessage"),
+
+        scene: document.getElementById("locationScene")
+    };
+
+    const state = {
+        kingdomName: DEFAULT_KINGDOM_NAME,
+        settingsOpen: false,
+        ctrlSequence: "",
+        magicCircleButton: null,
+        sceneObserver: null
+    };
+
+    function loadKingdomName() {
+        try {
+            const savedName = localStorage.getItem(KINGDOM_STORAGE_KEY);
+
+            if (savedName && savedName.trim()) {
+                state.kingdomName = savedName.trim();
+            }
+        } catch (error) {
+            console.warn("Could not load federation name.", error);
+        }
+    }
+
+    function saveKingdomName(name) {
+        try {
+            localStorage.setItem(KINGDOM_STORAGE_KEY, name);
+            return true;
+        } catch (error) {
+            console.error("Could not save federation name.", error);
+            return false;
+        }
+    }
+
+    function updateKingdomDisplay() {
+        if (elements.kingdomName) {
+            elements.kingdomName.textContent = state.kingdomName;
+        }
+    }
+
+    function openSettings() {
+        if (state.settingsOpen || !elements.settingsPanel) return;
+
+        state.settingsOpen = true;
+
+        elements.settingsInput.value = state.kingdomName;
+        elements.settingsMessage.textContent = "";
+        elements.settingsPanel.hidden = false;
+
+        elements.settingsInput.focus();
+        elements.settingsInput.select();
+    }
+
+    function closeSettings() {
+        if (!state.settingsOpen) return;
+
+        state.settingsOpen = false;
+        elements.settingsPanel.hidden = true;
+        elements.settingsMessage.textContent = "";
+
+        elements.settingsButton?.focus();
+    }
+
+    function saveSettings() {
+        const newName = elements.settingsInput.value.trim();
+
+        if (!newName) {
+            elements.settingsMessage.textContent =
+                "Please enter a federation name.";
+            elements.settingsInput.focus();
+            return;
+        }
+
+        if (newName.length > 60) {
+            elements.settingsMessage.textContent =
+                "Federation name must be 60 characters or fewer.";
+            return;
+        }
+
+        if (!saveKingdomName(newName)) {
+            elements.settingsMessage.textContent =
+                "Unable to save the federation name.";
+            return;
+        }
+
+        state.kingdomName = newName;
+        updateKingdomDisplay();
+
+        closeSettings();
+    }
+
+    // Existing Return to AETHRA transition.
+    function returnToAethra() {
+        window.parent.postMessage(
+            { type: "FANTASY_WORLD_RETURN" },
+            window.location.origin
+        );
+    }
+
+    // Check whether the player is currently in the Main Office.
+    function isMainOffice() {
+        const room = window.AETHRARoomEngine?.getCurrentRoom?.();
+
+        if (!room) return false;
+
+        const roomId = String(room.id || "").toLowerCase();
+        const roomName = String(room.name || "").toLowerCase();
+
+        return (
+            roomId === "privateoffice" ||
+            roomName === "private office" ||
+            roomName === "main office" ||
+            roomName === "privateoffice"
+        );
+    }
+
+    // Create the invisible clickable area over the Magic Circle.
+    function createMagicCirclePortal() {
+        const scene = elements.scene;
+
+        if (!scene) {
+            console.warn(
+                "Magic Circle portal: locationScene was not found."
+            );
+            return;
+        }
+
+        if (!state.magicCircleButton) {
+            const button = document.createElement("button");
+
+            button.type = "button";
+            button.id = "magicCircleReturnPortal";
+            button.setAttribute(
+                "aria-label",
+                "Return to AETHRA through the Magic Circle"
+            );
+            button.title = "";
+
+            Object.assign(button.style, {
+                position: "absolute",
+                left: "50%",
+                top: "35%",
+                width: "18%",
+                height: "25%",
+                transform: "translate(-50%, -50%)",
+
+                opacity: "0",
+                visibility: "visible",
+                background: "transparent",
+                border: "0",
+                outline: "none",
+                boxShadow: "none",
+
+                padding: "0",
+                margin: "0",
+                color: "transparent",
+                cursor: "pointer",
+                pointerEvents: "auto",
+                touchAction: "manipulation",
+
+                zIndex: "9999",
+                WebkitTapHighlightColor: "transparent"
+            });
+
+            button.tabIndex = -1;
+
+            button.addEventListener("click", event => {
+                event.preventDefault();
+                event.stopPropagation();
+
+                if (!isMainOffice()) return;
+
+                returnToAethra();
+            });
+
+            state.magicCircleButton = button;
+        }
+
+        if (!scene.contains(state.magicCircleButton)) {
+            scene.appendChild(state.magicCircleButton);
+        }
+
+        updateMagicCirclePortal();
+    }
+
+    // Enable the invisible hotspot only in the Main Office.
+    function updateMagicCirclePortal() {
+        if (!state.magicCircleButton) return;
+
+        const active = isMainOffice();
+
+        state.magicCircleButton.style.pointerEvents =
+            active ? "auto" : "none";
+    }
+
+    // Keep the hotspot available if the renderer rebuilds the scene.
+    function observeSceneChanges() {
+        const scene = elements.scene;
+
+        if (!scene || state.sceneObserver) return;
+
+        state.sceneObserver = new MutationObserver(() => {
+            if (
+                state.magicCircleButton &&
+                !scene.contains(state.magicCircleButton)
+            ) {
+                scene.appendChild(state.magicCircleButton);
+            }
+
+            updateMagicCirclePortal();
+        });
+
+        state.sceneObserver.observe(scene, {
+            childList: true,
+            subtree: true
+        });
+    }
+
+    function isTypingTarget(target) {
+        if (!target) return false;
+
+        return (
+            target.isContentEditable ||
+            ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName)
+        );
+    }
+
+    function handleKeyDown(event) {
+        if (event.key === "Escape") {
+            if (state.settingsOpen) {
+                closeSettings();
+            }
+
+            state.ctrlSequence = "";
+            return;
+        }
+
+        if (isTypingTarget(event.target)) {
+            state.ctrlSequence = "";
+            return;
+        }
+
+        if (event.ctrlKey && event.key === ",") {
+            event.preventDefault();
+            state.ctrlSequence = "";
+            openSettings();
+            return;
+        }
+
+        if (event.ctrlKey && event.key.toLowerCase() === "c") {
+            state.ctrlSequence = "character";
+            return;
+        }
+
+        if (
+            event.ctrlKey &&
+            event.key.toLowerCase() === "d" &&
+            state.ctrlSequence === "character"
+        ) {
+            event.preventDefault();
+            state.ctrlSequence = "";
+
+            // Character picker connection will be added separately.
+            return;
+        }
+
+        if (state.ctrlSequence) {
+            state.ctrlSequence = "";
+        }
+    }
+
+    function handleKeyUp(event) {
+        if (event.key === "Control") {
+            state.ctrlSequence = "";
+        }
+    }
+
+    function initializeEvents() {
+        elements.settingsButton?.addEventListener("click", openSettings);
+        elements.saveButton?.addEventListener("click", saveSettings);
+        elements.cancelButton?.addEventListener("click", closeSettings);
+
+        elements.settingsPanel?.addEventListener("click", event => {
+            if (event.target === elements.settingsPanel) {
+                closeSettings();
+            }
+        });
+
+        document.addEventListener("keydown", handleKeyDown);
+        document.addEventListener("keyup", handleKeyUp);
+
+        window.addEventListener(
+            "fantasyWorldReturnRequested",
+            returnToAethra
+        );
+
+        // Refresh portal availability when the room changes.
+        window.AETHRARoomEngine?.on?.("roomChanged", () => {
+            updateMagicCirclePortal();
+        });
+    }
+
+    function initializeFantasyWorld() {
+        loadKingdomName();
+        updateKingdomDisplay();
+
+        initializeEvents();
+
+        createMagicCirclePortal();
+        observeSceneChanges();
+    }
+
+    initializeFantasyWorld();
+
+    window.FantasyWorld = Object.freeze({
+        getKingdomName: () => state.kingdomName,
+        openSettings,
+        closeSettings,
+        returnToAethra,
+        getCurrentLocation: () =>
+            window.AETHRARoomEngine?.getCurrentRoom?.()?.name || "Unknown"
+    });
+})();
+
+

@@ -1,0 +1,295 @@
+
+/* ==========================================
+   JOURNEY HUB — DESTINATION CONNECTIONS
+   Connects the nine portal destinations.
+========================================== */
+
+(() => {
+    "use strict";
+
+    const hub = document.getElementById("dimensionHub");
+
+    if (!hub) {
+        console.error("Journey Hub: Dimension Hub not found.");
+        return;
+    }
+
+    const languageTile = hub.querySelector(
+        '[data-hub-action="language"]'
+    );
+
+    const languagePanel = document.querySelector(".language-panel");
+    const languageSelect = document.getElementById("languageSelect");
+
+    // Move the existing language selector into its portal destination.
+    if (languageTile && languagePanel && languageSelect) {
+        const tile = document.createElement("div");
+
+        tile.className = "dimension-portal language-portal";
+        tile.tabIndex = 0;
+        tile.setAttribute("role", "group");
+        tile.setAttribute("aria-label", "Language Selector");
+
+        tile.innerHTML = `
+            <span class="portal-icon">◎</span>
+            <span class="portal-name">Language Selector</span>
+            <span class="portal-desc">Choose your preferred language</span>
+        `;
+
+        tile.appendChild(languagePanel);
+        languageTile.replaceWith(tile);
+
+        languagePanel.classList.add("portal-language-control");
+    }
+
+    // Remove the old Settings launcher from the header.
+    document.getElementById("openAethraSettings")?.remove();
+
+    // Fantasy World is reserved for its future implementation.
+    const fantasyTile = hub.querySelector(
+        '[data-hub-action="fantasy"]'
+    );
+
+    if (fantasyTile) {
+        fantasyTile.disabled = true;
+        fantasyTile.setAttribute("aria-disabled", "true");
+        fantasyTile.title = "This dimension has not been built yet.";
+    }
+
+    function closeHub() {
+        if (window.AETHRAPortal?.closeHub) {
+            window.AETHRAPortal.closeHub(false);
+        } else {
+            hub.hidden = true;
+            hub.classList.remove("is-open");
+            hub.setAttribute("aria-hidden", "true");
+        }
+    }
+
+    function openHub() {
+        if (window.AETHRAPortal?.openHub) {
+            window.AETHRAPortal.openHub();
+        } else {
+            hub.hidden = false;
+            hub.setAttribute("aria-hidden", "false");
+
+            requestAnimationFrame(() => {
+                hub.classList.add("is-open");
+            });
+        }
+
+        requestAnimationFrame(() => {
+            getNavigationItems()[0]?.focus();
+        });
+    }
+
+    function getNavigationItems() {
+        return [
+            ...hub.querySelectorAll(
+                '[data-open-dimension], button[data-hub-action], .language-portal'
+            )
+        ].filter(item => !item.disabled);
+    }
+
+    function openRecents() {
+        closeHub();
+        document.getElementById("menuBtn")?.click();
+    }
+
+    function openSettings() {
+        closeHub();
+
+        if (window.AethraSettings?.open) {
+            window.AethraSettings.open();
+        } else {
+            console.error("Journey Hub: Settings API is unavailable.");
+        }
+    }
+
+    function openCharacters() {
+        closeHub();
+
+        if (window.AETHRA_CHARACTER_SYSTEM?.open) {
+            window.AETHRA_CHARACTER_SYSTEM.open();
+        } else {
+            console.error("Journey Hub: Character System is unavailable.");
+        }
+    }
+
+    function openLanguage() {
+        const select = document.getElementById("languageSelect");
+
+        if (!select) return;
+
+        select.focus();
+
+        if (typeof select.showPicker === "function") {
+            try {
+                select.showPicker();
+            } catch {
+                select.click();
+            }
+        } else {
+            select.click();
+        }
+    }
+
+    function enterDimension(view) {
+        if (!window.AETHRAPortal?.navigateTo) {
+            console.error("Journey Hub: Portal navigation API is unavailable.");
+            return;
+        }
+
+        closeHub();
+        window.AETHRAPortal.navigateTo(view);
+    }
+
+    // Connect destination tiles.
+    hub.querySelectorAll("[data-hub-action]").forEach(tile => {
+        tile.addEventListener("click", () => {
+            if (tile.disabled) return;
+
+            switch (tile.dataset.hubAction) {
+                case "files":
+                    enterDimension("files");
+                    break;
+
+                case "devices":
+                    enterDimension("devices");
+                    break;
+
+                case "recents":
+                    openRecents();
+                    break;
+
+                case "settings":
+                    openSettings();
+                    break;
+
+                case "characters":
+                    openCharacters();
+                    break;
+
+                case "fantasy":
+                    // Reserved for future implementation.
+                    break;
+            }
+        });
+    });
+
+    // Language selector tile.
+    hub.querySelector(".language-portal")?.addEventListener(
+        "click",
+        openLanguage
+    );
+
+    // Keyboard navigation inside the Journey Hub.
+    document.addEventListener("keydown", event => {
+        const target = event.target;
+
+        const isTyping =
+            target instanceof HTMLInputElement ||
+            target instanceof HTMLTextAreaElement ||
+            target instanceof HTMLSelectElement ||
+            target?.isContentEditable;
+
+        if (isTyping) return;
+
+        const items = getNavigationItems();
+
+        if (!items.length) return;
+
+        const hubIsOpen = !hub.hidden;
+
+        // F10 opens the Journey Hub.
+        if (event.key === "F10") {
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            openHub();
+            return;
+        }
+
+        if (!hubIsOpen) return;
+
+        // Escape closes the topmost open interface first.
+        if (event.key === "Escape") {
+            const settings = document.getElementById(
+                "aethraSettingsOverlay"
+            );
+
+            const recents = document.getElementById("recentsPanel");
+
+            const characters = document.getElementById(
+                "aethraCharacterModal"
+            );
+
+            if (settings && !settings.hidden) return;
+
+            if (characters && !characters.hidden) return;
+
+            if (recents && recents.classList.contains("is-open")) {
+                document.getElementById("closeRecentsBtn")?.click();
+                return;
+            }
+
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            closeHub();
+            return;
+        }
+
+        const currentIndex = items.indexOf(document.activeElement);
+
+        if (
+            event.key === "ArrowRight" ||
+            event.key === "ArrowDown"
+        ) {
+            event.preventDefault();
+            event.stopImmediatePropagation();
+
+            items[
+                (currentIndex + 1 + items.length) % items.length
+            ].focus();
+
+            return;
+        }
+
+        if (
+            event.key === "ArrowLeft" ||
+            event.key === "ArrowUp"
+        ) {
+            event.preventDefault();
+            event.stopImmediatePropagation();
+
+            const index = currentIndex < 0 ? 0 : currentIndex;
+
+            items[
+                (index - 1 + items.length) % items.length
+            ].focus();
+
+            return;
+        }
+
+        if (event.key === "Enter") {
+            const selected = document.activeElement;
+
+            if (selected?.classList.contains("language-portal")) {
+                event.preventDefault();
+                event.stopImmediatePropagation();
+                openLanguage();
+            }
+        }
+    }, true);
+
+    // Keep the original Journey Portal launcher available.
+    const oldLauncher = document.getElementById("moreBtn");
+
+    if (oldLauncher) {
+        oldLauncher.removeAttribute("aria-hidden");
+        oldLauncher.removeAttribute("tabindex");
+    }
+
+    console.log("Journey Hub: Destination connections initialized.");
+
+})();
+

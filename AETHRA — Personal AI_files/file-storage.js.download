@@ -1,0 +1,551 @@
+
+/* =========================================================
+   AETHRA FILE STORAGE ENGINE
+   Version 2.1
+   IndexedDB File Library
+   Database: AETHRA_FILE_LIBRARY
+   Store: files
+
+   Added:
+   - Dedicated Videos category
+   - Video format detection
+   - Legacy video category correction
+   - Existing generic download support preserved
+========================================================= */
+
+(() => {
+    "use strict";
+
+    const DB_NAME = "AETHRA_FILE_LIBRARY";
+    const STORE_NAME = "files";
+
+    const VIDEO_EXTENSIONS = [
+        "mp4", "webm", "ogv", "ogg", "mov",
+        "m4v", "mkv", "avi", "wmv", "flv",
+        "mpeg", "mpg", "3gp", "3g2", "ts",
+        "mts", "m2ts"
+    ];
+
+    let database = null;
+    let openingPromise = null;
+
+    function createId() {
+        if (window.crypto?.randomUUID) {
+            return window.crypto.randomUUID();
+        }
+
+        return "aethra-file-" +
+            Date.now() + "-" +
+            Math.random().toString(36).slice(2);
+    }
+
+    function getExtension(name) {
+        const value = String(name || "").toLowerCase();
+        return value.includes(".") ? value.split(".").pop() : "";
+    }
+
+    function isVideoFile(file) {
+        const type = String(
+            file?.type || file?.mimeType || ""
+        ).toLowerCase();
+
+        const extension = getExtension(file?.name);
+
+        return type.startsWith("video/") ||
+            VIDEO_EXTENSIONS.includes(extension);
+    }
+
+    function getCategory(file) {
+        const type = String(
+            file?.type || file?.mimeType || ""
+        ).toLowerCase();
+
+        const name = String(file?.name || "").toLowerCase();
+        const ext = getExtension(name);
+
+        if (isVideoFile(file)) {
+            return "videos";
+        }
+
+        if (
+            type.startsWith("image/") ||
+            [
+                "png", "jpg", "jpeg", "gif",
+                "webp", "svg", "bmp", "ico"
+            ].includes(ext)
+        ) {
+            return "images";
+        }
+
+        if (
+            ["xls", "xlsx", "csv", "ods"].includes(ext) ||
+            type.includes("spreadsheet") ||
+            type.includes("excel")
+        ) {
+            return "spreadsheets";
+        }
+
+        if (
+            ["ppt", "pptx", "odp"].includes(ext) ||
+            type.includes("presentation")
+        ) {
+            return "presentations";
+        }
+
+        return "documents";
+    }
+
+    function requestResult(request) {
+        return new Promise((resolve, reject) => {
+            request.onsuccess = () => resolve(request.result);
+
+            request.onerror = () => reject(
+                request.error ||
+                new Error("Database request failed.")
+            );
+        });
+    }
+
+    function transactionDone(transaction) {
+        return new Promise((resolve, reject) => {
+            transaction.oncomplete = () => resolve();
+
+            transaction.onerror = () => reject(
+                transaction.error ||
+                new Error("Database transaction failed.")
+            );
+
+            transaction.onabort = () => reject(
+                transaction.error ||
+                new Error("Database transaction was aborted.")
+            );
+        });
+    }
+
+    async function openDatabase() {
+        if (database) return database;
+        if (openingPromise) return openingPromise;
+
+        openingPromise = new Promise((resolve, reject) => {
+            if (!("indexedDB" in window)) {
+                reject(
+                    new Error("IndexedDB is not supported in this browser.")
+                );
+                return;
+            }
+
+            const request = indexedDB.open(DB_NAME);
+
+            request.onupgradeneeded = () => {
+                const db = request.result;
+
+                if (!db.objectStoreNames.contains(STORE_NAME)) {
+                    db.createObjectStore(STORE_NAME, {
+                        keyPath: "id"
+                    });
+                }
+            };
+
+            request.onsuccess = () => {
+                const db = request.result;
+
+                db.onversionchange = () => {
+                    db.close();
+
+                    if (database === db) {
+                        database = null;
+                    }
+                };
+
+                if (!db.objectStoreNames.contains(STORE_NAME)) {
+                    const nextVersion = db.version + 1;
+                    db.close();
+
+                    const upgradeRequest = indexedDB.open(
+                        DB_NAME,
+                        nextVersion
+                    );
+
+                    upgradeRequest.onupgradeneeded = () => {
+                        const upgraded = upgradeRequest.result;
+
+                        if (!upgraded.objectStoreNames.contains(STORE_NAME)) {
+                            upgraded.createObjectStore(STORE_NAME, {
+                                keyPath: "id"
+                            });
+                        }
+                    };
+
+                    upgradeRequest.onsuccess = () => {
+                        database = upgradeRequest.result;
+
+                        database.onversionchange = () => {
+                            database.close();
+                            database = null;
+                        };
+
+                        resolve(database);
+                    };
+
+                    upgradeRequest.onerror = () => reject(
+                        upgradeRequest.error ||
+                        new Error("Could not upgrade the file database.")
+                    );
+
+                    upgradeRequest.onblocked = () => reject(
+                        new Error(
+                            "Close other AETHRA tabs to upgrade file storage."
+                        )
+                    );
+
+                    return;
+                }
+
+                database = db;
+                resolve(database);
+            };
+
+            request.onerror = () => reject(
+                request.error ||
+                new Error("Could not open AETHRA file storage.")
+            );
+
+            request.onblocked = () => reject(
+                new Error("File storage is busy in another browser tab.")
+            );
+        });
+
+        try {
+            return await openingPromise;
+        } finally {
+            openingPromise = null;
+        }
+    }
+
+    async function open() {
+        await openDatabase();
+        return true;
+    }
+
+    async function saveFile(options = {}) {
+        const db = await openDatabase();
+
+        const file = options.file || options.blob || null;
+
+        const blob = file instanceof Blob
+            ? file
+            : options.content instanceof Blob
+                ? options.content
+                : new Blob(
+                    [options.content ?? ""],
+                    {
+                        type: options.mimeType || "text/plain"
+                    }
+                );
+
+        const now = new Date().toISOString();
+
+        const name = String(
+            options.name || file?.name || "Untitled file"
+        );
+
+        const mimeType = String(
+            options.mimeType ||
+            blob.type ||
+            "application/octet-stream"
+        );
+
+        const record = {
+            id: options.id || createId(),
+            name,
+            size: Number(options.size ?? blob.size),
+            mimeType,
+            category: options.category || getCategory({
+                name,
+                type: mimeType
+            }),
+            blob,
+            createdAt: options.createdAt || now,
+            updatedAt: now,
+            source: options.source || "AETHRA"
+        };
+
+        const transaction = db.transaction(
+            STORE_NAME,
+            "readwrite"
+        );
+
+        const done = transactionDone(transaction);
+
+        transaction.objectStore(STORE_NAME).put(record);
+
+        await done;
+
+        return {
+            ...record,
+            blob: undefined
+        };
+    }
+
+    async function importFile(file) {
+        if (!(file instanceof Blob)) {
+            throw new Error("The selected file is invalid.");
+        }
+
+        return saveFile({
+            file,
+            name: file.name || "Imported file",
+            mimeType: file.type,
+            category: getCategory(file),
+            source: "PC Import"
+        });
+    }
+
+    async function getFile(id) {
+        const db = await openDatabase();
+
+        const transaction = db.transaction(
+            STORE_NAME,
+            "readonly"
+        );
+
+        const request = transaction
+            .objectStore(STORE_NAME)
+            .get(id);
+
+        return requestResult(request);
+    }
+
+    // Correct older video records that were previously
+    // saved under the documents category.
+    async function migrateVideoCategories(db, files) {
+        const legacyVideos = files.filter(file =>
+            file.category !== "videos" &&
+            isVideoFile(file)
+        );
+
+        if (!legacyVideos.length) return;
+
+        const transaction = db.transaction(
+            STORE_NAME,
+            "readwrite"
+        );
+
+        const done = transactionDone(transaction);
+        const store = transaction.objectStore(STORE_NAME);
+
+        for (const file of legacyVideos) {
+            file.category = "videos";
+            file.updatedAt = new Date().toISOString();
+
+            store.put(file);
+        }
+
+        await done;
+
+        for (const file of legacyVideos) {
+            file.category = "videos";
+        }
+    }
+
+    async function listFiles(options = {}) {
+        const db = await openDatabase();
+
+        const transaction = db.transaction(
+            STORE_NAME,
+            "readonly"
+        );
+
+        const request = transaction
+            .objectStore(STORE_NAME)
+            .getAll();
+
+        let files = await requestResult(request);
+
+        await migrateVideoCategories(db, files);
+
+        const category = options.category || "all";
+        const search = String(
+            options.search || ""
+        ).trim().toLowerCase();
+
+        if (category !== "all") {
+            files = files.filter(
+                file => file.category === category
+            );
+        }
+
+        if (search) {
+            files = files.filter(file =>
+                String(file.name || "")
+                    .toLowerCase()
+                    .includes(search)
+            );
+        }
+
+        const sortBy = options.sortBy || "updatedAt";
+
+        files.sort((a, b) => {
+            if (sortBy === "name") {
+                return String(a.name || "").localeCompare(
+                    String(b.name || "")
+                );
+            }
+
+            return new Date(b[sortBy] || 0) -
+                new Date(a[sortBy] || 0);
+        });
+
+        return files.map(({ blob, ...metadata }) => metadata);
+    }
+
+    async function renameFile(id, newName) {
+        const name = String(newName || "").trim();
+
+        if (!name) {
+            throw new Error("A file name is required.");
+        }
+
+        const db = await openDatabase();
+
+        const transaction = db.transaction(
+            STORE_NAME,
+            "readwrite"
+        );
+
+        const done = transactionDone(transaction);
+        const store = transaction.objectStore(STORE_NAME);
+
+        const record = await requestResult(store.get(id));
+
+        if (!record) {
+            throw new Error("File not found.");
+        }
+
+        record.name = name;
+        record.updatedAt = new Date().toISOString();
+
+        // Preserve the existing category when renaming.
+        store.put(record);
+
+        await done;
+
+        return true;
+    }
+
+    async function deleteFile(id) {
+        const db = await openDatabase();
+
+        const transaction = db.transaction(
+            STORE_NAME,
+            "readwrite"
+        );
+
+        const done = transactionDone(transaction);
+
+        transaction.objectStore(STORE_NAME).delete(id);
+
+        await done;
+
+        return true;
+    }
+
+    async function downloadFile(id) {
+        const record = await getFile(id);
+
+        if (!record || !(record.blob instanceof Blob)) {
+            throw new Error("The saved file could not be found.");
+        }
+
+        const url = URL.createObjectURL(record.blob);
+        const link = document.createElement("a");
+
+        link.href = url;
+        link.download = record.name || "AETHRA-file";
+        link.style.display = "none";
+
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+
+        setTimeout(() => {
+            URL.revokeObjectURL(url);
+        }, 30000);
+
+        return true;
+    }
+
+    async function getStorageInfo() {
+        if (
+            !navigator.storage ||
+            !navigator.storage.estimate
+        ) {
+            return {
+                available: false,
+                usage: 0,
+                quota: 0
+            };
+        }
+
+        try {
+            const estimate = await navigator.storage.estimate();
+
+            return {
+                available: true,
+                usage: estimate.usage || 0,
+                quota: estimate.quota || 0
+            };
+        } catch {
+            return {
+                available: false,
+                usage: 0,
+                quota: 0
+            };
+        }
+    }
+
+    async function requestPersistentStorage() {
+        if (
+            !navigator.storage ||
+            !navigator.storage.persist
+        ) {
+            return false;
+        }
+
+        try {
+            return await navigator.storage.persist();
+        } catch {
+            return false;
+        }
+    }
+
+    window.AethraFileStorage = Object.freeze({
+        open,
+        saveFile,
+        importFile,
+        getFile,
+        listFiles,
+        renameFile,
+        deleteFile,
+        downloadFile,
+        getStorageInfo,
+        requestPersistentStorage
+    });
+
+    open()
+        .then(() => {
+            console.log(
+                "AETHRA File Storage 2.1 initialized."
+            );
+        })
+        .catch(error => {
+            console.error(
+                "AETHRA File Storage initialization failed:",
+                error
+            );
+        });
+
+})();
+
+
+

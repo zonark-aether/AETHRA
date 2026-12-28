@@ -1,0 +1,989 @@
+
+/* =========================================================
+   AETHRA INTELLIGENCE ENGINE
+   Version 10.3
+   Improved General Knowledge | Contextual Follow-ups
+   Advanced Calculator | Examples | Summaries | Repeat
+
+   Requires: Brain.js V9.0
+   Preserves: Existing Brain, Storage and Chat integrations
+========================================================= */
+
+"use strict";
+
+(function () {
+    if (window.AethraIntelligenceV10) {
+        console.warn("AETHRA Intelligence is already loaded.");
+        return;
+    }
+
+    const originalBrain = window.getAethraResponse;
+
+    if (typeof originalBrain !== "function") {
+        console.error("AETHRA V10.3 requires Brain.js V9.0 first.");
+        return;
+    }
+
+    const CONFIG = {
+        version: "10.3",
+        maximumExpressionLength: 300,
+        maximumExpressionTokens: 100,
+        maximumResultMagnitude: 1e15,
+        maximumContextLength: 8
+    };
+
+    let anchorQuestion = "";
+    let anchorAnswer = "";
+    let lastAssistantResponse = "";
+    let anchorMathResult = null;
+    let anchorMathExpression = "";
+
+    function response(text, answered = true) {
+        return {
+            answered,
+            text: String(text || ""),
+            language: "en-US"
+        };
+    }
+
+    function clean(value) {
+        return String(value ?? "")
+            .toLowerCase()
+            .replace(/[’']/g, "'")
+            .replace(/[?!.,]+$/g, "")
+            .replace(/\s+/g, " ")
+            .trim();
+    }
+
+    /* =====================================================
+       1. FOLLOW-UP RECOGNITION
+    ===================================================== */
+
+    const FOLLOW_UPS = {
+        repeat: [
+            "repeat that",
+            "repeat it",
+            "say that again",
+            "say it again",
+            "repeat your answer"
+        ],
+
+        summarize: [
+            "summarize",
+            "summarize it",
+            "summarize that",
+            "give me a summary",
+            "short summary",
+            "summary",
+            "make a summary"
+        ],
+
+        explain: [
+            "explain more",
+            "explain it more",
+            "explain that more",
+            "explain further",
+            "tell me more",
+            "more details",
+            "go deeper",
+            "elaborate",
+            "continue",
+            "continue explaining"
+        ],
+
+        example: [
+            "give an example",
+            "give me an example",
+            "show an example",
+            "show me an example",
+            "give another example"
+        ],
+
+        simplify: [
+            "simplify",
+            "simplify it",
+            "make it simple",
+            "make it simpler",
+            "explain simply",
+            "in simple words"
+        ],
+
+        why: [
+            "why",
+            "why is that",
+            "why is it so",
+            "how so",
+            "what do you mean",
+            "what does that mean"
+        ]
+    };
+
+    function getFollowUpIntent(input) {
+        const text = clean(input);
+
+        for (const [intent, phrases] of Object.entries(FOLLOW_UPS)) {
+            if (phrases.includes(text)) return intent;
+        }
+
+        return null;
+    }
+
+    function isFollowUp(text) {
+        return getFollowUpIntent(text) !== null;
+    }
+
+    /* =====================================================
+       2. CONVERSATION CONTEXT
+    ===================================================== */
+
+    function getRecentTurns() {
+        if (typeof getAethraRecentContext !== "function") {
+            return [];
+        }
+
+        try {
+            const turns = getAethraRecentContext();
+
+            return Array.isArray(turns)
+                ? turns.slice(-CONFIG.maximumContextLength)
+                : [];
+
+        } catch (error) {
+            console.warn("Context retrieval failed:", error);
+            return [];
+        }
+    }
+
+    function getLastAssistantMessage() {
+        return getRecentTurns()
+            .reverse()
+            .find(turn =>
+                turn.role === "assistant" &&
+                String(turn.text || "").trim()
+            ) || null;
+    }
+
+    function getLastUserMessage() {
+        return getRecentTurns()
+            .reverse()
+            .find(turn =>
+                turn.role === "user" &&
+                String(turn.text || "").trim()
+            ) || null;
+    }
+
+    function rememberExchange(question, answer, mathResult = null, expression = "") {
+        anchorQuestion = String(question || "").trim();
+        anchorAnswer = String(answer || "").trim();
+        lastAssistantResponse = anchorAnswer;
+        anchorMathResult = mathResult;
+        anchorMathExpression = String(expression || "");
+    }
+
+    function rememberFollowUp(answer) {
+        lastAssistantResponse = String(answer || "").trim();
+    }
+
+    function ensureAnchor() {
+        if (anchorAnswer) return true;
+
+        const assistant = getLastAssistantMessage();
+        const user = getLastUserMessage();
+
+        if (!assistant || !user) return false;
+        if (isFollowUp(user.text)) return false;
+
+        rememberExchange(user.text, assistant.text);
+        return true;
+    }
+
+    /* =====================================================
+       3. SAFE MATHEMATICAL PARSER
+    ===================================================== */
+
+    function normalizeMathExpression(input) {
+        let text = String(input || "").trim().toLowerCase();
+
+        text = text
+            .replace(/[×✕]/g, "*")
+            .replace(/[÷]/g, "/")
+            .replace(/[−–]/g, "-")
+            .replace(/\bmultiplied by\b/g, "*")
+            .replace(/\bdivided by\b/g, "/")
+            .replace(/\btimes\b/g, "*")
+            .replace(/\bplus\b/g, "+")
+            .replace(/\bminus\b/g, "-")
+            .replace(/\bpower of\b/g, "^");
+
+        text = text.replace(
+            /^(what is|what's|calculate|compute|work out|solve)\s+/,
+            ""
+        );
+
+        return text.replace(/[?=]/g, "").trim();
+    }
+
+    function tokenizeExpression(expression) {
+        const text = String(expression || "")
+            .replace(/,/g, "")
+            .replace(/\s+/g, "");
+
+        if (!text || text.length > CONFIG.maximumExpressionLength) {
+            return null;
+        }
+
+        const tokens = [];
+        const pattern = /(?:\d+(?:\.\d*)?|\.\d+)|[()+\-*/^]/gy;
+
+        let position = 0;
+
+        while (position < text.length) {
+            pattern.lastIndex = position;
+
+            const match = pattern.exec(text);
+
+            if (!match) return null;
+
+            tokens.push(match[0]);
+            position = pattern.lastIndex;
+
+            if (tokens.length > CONFIG.maximumExpressionTokens) {
+                return null;
+            }
+        }
+
+        return tokens;
+    }
+
+    function evaluateExpression(expression) {
+        const tokens = tokenizeExpression(expression);
+
+        if (!tokens) return null;
+
+        let position = 0;
+
+        function checkResult(value) {
+            if (
+                !Number.isFinite(value) ||
+                Math.abs(value) > CONFIG.maximumResultMagnitude
+            ) {
+                throw new Error("Result outside allowed range.");
+            }
+
+            return value;
+        }
+
+        function parsePrimary() {
+            const token = tokens[position];
+
+            if (token === "(") {
+                position++;
+
+                const value = parseAddSubtract();
+
+                if (tokens[position] !== ")") {
+                    throw new Error("Missing closing parenthesis.");
+                }
+
+                position++;
+                return value;
+            }
+
+            if (
+                token !== undefined &&
+                (/^\d/.test(token) || token.startsWith("."))
+            ) {
+                position++;
+                return checkResult(Number(token));
+            }
+
+            throw new Error("Invalid expression.");
+        }
+
+        function parsePower() {
+            let value = parsePrimary();
+
+            if (tokens[position] === "^") {
+                position++;
+                value = Math.pow(value, parseUnary());
+            }
+
+            return checkResult(value);
+        }
+
+        function parseUnary() {
+            if (tokens[position] === "+") {
+                position++;
+                return parseUnary();
+            }
+
+            if (tokens[position] === "-") {
+                position++;
+                return checkResult(-parseUnary());
+            }
+
+            return parsePower();
+        }
+
+        function parseMultiplyDivide() {
+            let value = parseUnary();
+
+            while (
+                tokens[position] === "*" ||
+                tokens[position] === "/"
+            ) {
+                const operator = tokens[position++];
+                const next = parseUnary();
+
+                if (operator === "/" && next === 0) {
+                    throw new Error("DIVISION_BY_ZERO");
+                }
+
+                value = operator === "*"
+                    ? value * next
+                    : value / next;
+
+                value = checkResult(value);
+            }
+
+            return value;
+        }
+
+        function parseAddSubtract() {
+            let value = parseMultiplyDivide();
+
+            while (
+                tokens[position] === "+" ||
+                tokens[position] === "-"
+            ) {
+                const operator = tokens[position++];
+                const next = parseMultiplyDivide();
+
+                value = operator === "+"
+                    ? value + next
+                    : value - next;
+
+                value = checkResult(value);
+            }
+
+            return value;
+        }
+
+        try {
+            const result = parseAddSubtract();
+
+            if (position !== tokens.length) return null;
+
+            return Number(result.toPrecision(12));
+
+        } catch (error) {
+            return error.message === "DIVISION_BY_ZERO"
+                ? "DIVISION_BY_ZERO"
+                : null;
+        }
+    }
+
+    function detectAdvancedMath(input) {
+        const expression = normalizeMathExpression(input);
+
+        if (!/^[\d\s.+\-*/^()]+$/.test(expression)) {
+            return null;
+        }
+
+        return evaluateExpression(expression);
+    }
+
+    function formatNumber(number) {
+        return Number(number.toPrecision(12)).toString();
+    }
+
+    /* =====================================================
+       4. MATHEMATICAL EXPLANATIONS
+    ===================================================== */
+
+    function getSimpleMathExplanation() {
+        const expression = anchorMathExpression;
+        const result = anchorMathResult;
+
+        const match = expression.match(
+            /^(-?\d+(?:\.\d+)?)\s*([+\-*/^])\s*(-?\d+(?:\.\d+)?)$/
+        );
+
+        if (!match) {
+            return (
+                "Let's break down the calculation:\n\n" +
+                "Expression: " + expression + "\n" +
+                "Result: " + formatNumber(result) + "\n\n" +
+                "The expression is evaluated using the standard order " +
+                "of mathematical operations."
+            );
+        }
+
+        const a = Number(match[1]);
+        const operator = match[2];
+        const b = Number(match[3]);
+
+        switch (operator) {
+            case "*":
+                return (
+                    "Let's break it down:\n\n" +
+                    "Imagine " + formatNumber(a) +
+                    " groups, with " + formatNumber(b) +
+                    " items in each group.\n\n" +
+                    "Multiplying the number of groups by the items " +
+                    "in each group gives " + formatNumber(result) +
+                    ".\n\nTherefore, " + expression + " = " +
+                    formatNumber(result) + "."
+                );
+
+            case "/":
+                return (
+                    "Let's break it down:\n\n" +
+                    "We divide " + formatNumber(a) +
+                    " into " + formatNumber(b) +
+                    " equal parts.\n\n" +
+                    "Each part contains " + formatNumber(result) +
+                    ".\n\nTherefore, " + expression + " = " +
+                    formatNumber(result) + "."
+                );
+
+            case "^":
+                return (
+                    "Let's break it down:\n\n" +
+                    formatNumber(a) + "^" + formatNumber(b) +
+                    " means multiplying " + formatNumber(a) +
+                    " by itself " + formatNumber(b) +
+                    " times.\n\nThe result is " +
+                    formatNumber(result) + "."
+                );
+
+            case "+":
+                return (
+                    "Start with " + formatNumber(a) +
+                    " and add " + formatNumber(b) + ".\n\n" +
+                    expression + " = " + formatNumber(result) + "."
+                );
+
+            case "-":
+                return (
+                    "Start with " + formatNumber(a) +
+                    " and subtract " + formatNumber(b) + ".\n\n" +
+                    expression + " = " + formatNumber(result) + "."
+                );
+
+            default:
+                return "The result is " + formatNumber(result) + ".";
+        }
+    }
+
+    function getMathExample() {
+        const expression = anchorMathExpression;
+        const result = anchorMathResult;
+
+        const match = expression.match(
+            /^(-?\d+(?:\.\d+)?)\s*([+\-*/^])\s*(-?\d+(?:\.\d+)?)$/
+        );
+
+        if (!match) {
+            return expression + " = " + formatNumber(result) + ".";
+        }
+
+        const a = Number(match[1]);
+        const operator = match[2];
+        const b = Number(match[3]);
+
+        switch (operator) {
+            case "*":
+                return (
+                    "Here's a real-life example:\n\n" +
+                    "Imagine " + formatNumber(a) +
+                    " boxes, each containing " + formatNumber(b) +
+                    " items.\n\nThe total is " +
+                    formatNumber(a) + " × " + formatNumber(b) +
+                    " = " + formatNumber(result) + "."
+                );
+
+            case "/":
+                return (
+                    "Imagine " + formatNumber(a) +
+                    " items shared equally among " +
+                    formatNumber(b) + " people.\n\n" +
+                    "Each person receives " + formatNumber(result) +
+                    " items."
+                );
+
+            case "^":
+                return (
+                    "For example, the area of a square is its side " +
+                    "length multiplied by itself.\n\n" +
+                    formatNumber(a) + " × " + formatNumber(a) +
+                    " = " + formatNumber(result) + "."
+                );
+
+            case "+":
+                return (
+                    "Imagine you have " + formatNumber(a) +
+                    " items and receive " + formatNumber(b) +
+                    " more.\n\nYou now have " +
+                    formatNumber(result) + " items."
+                );
+
+            case "-":
+                return (
+                    "Imagine you have " + formatNumber(a) +
+                    " items and give away " + formatNumber(b) +
+                    ".\n\nYou have " + formatNumber(result) +
+                    " items remaining."
+                );
+
+            default:
+                return expression + " = " + formatNumber(result) + ".";
+        }
+    }
+
+    /* =====================================================
+       5. LOCAL GENERAL KNOWLEDGE
+    ===================================================== */
+
+    const TOPIC_KNOWLEDGE = [
+        {
+            match: /artificial intelligence|\bai\b/,
+            explanation:
+                "Artificial intelligence, or AI, is a field of computer " +
+                "science focused on creating computer systems that can " +
+                "perform tasks that normally require human-like abilities.\n\n" +
+                "These tasks can include understanding language, recognizing " +
+                "patterns, analyzing information, solving problems and " +
+                "generating responses.\n\n" +
+                "AI systems work in different ways. Some follow predefined " +
+                "rules, while others learn patterns from data using " +
+                "machine-learning techniques.\n\n" +
+                "An important distinction is that an AI system can produce " +
+                "useful answers without having human consciousness or feelings.",
+
+            example:
+                "Here's a practical example:\n\n" +
+                "Imagine a phone assistant that can understand a request " +
+                "such as asking for a calculation, recognize the words, " +
+                "process the request and return an answer.\n\n" +
+                "That is an example of AI being used to understand language " +
+                "and help complete a task."
+        },
+        {
+            match: /\bgravity\b/,
+            explanation:
+                "Gravity is an attractive interaction between objects " +
+                "that have mass. It helps keep planets in orbit around " +
+                "stars and keeps objects near Earth's surface.\n\n" +
+                "The strength of gravitational attraction depends on the " +
+                "masses involved and the distance between them.",
+            example:
+                "For example, when you release a ball, it falls toward " +
+                "Earth because of gravitational attraction."
+        },
+        {
+            match: /photosynthesis/,
+            explanation:
+                "Photosynthesis is a process used by plants, algae and " +
+                "some bacteria to convert light energy into chemical energy.\n\n" +
+                "Plants use light, water and carbon dioxide to produce " +
+                "sugars. Oxygen is also released during the process.",
+            example:
+                "A green plant placed in sunlight can use light energy, " +
+                "water from its roots and carbon dioxide from the air " +
+                "to make sugars through photosynthesis."
+        },
+        {
+            match: /\batom\b/,
+            explanation:
+                "An atom is the basic unit of an element that retains " +
+                "the chemical identity of that element.\n\n" +
+                "It contains a central nucleus made of protons and " +
+                "neutrons, with electrons occupying regions around it.",
+            example:
+                "For example, a water molecule contains two hydrogen " +
+                "atoms and one oxygen atom. Its chemical formula is H2O."
+        },
+        {
+            match: /\bwater\b|\bh2o\b/,
+            explanation:
+                "Water is a chemical compound with the formula H2O. " +
+                "Each molecule contains two hydrogen atoms bonded to " +
+                "one oxygen atom.\n\n" +
+                "Water is important for living organisms and is involved " +
+                "in many biological and environmental processes.",
+            example:
+                "For example, plants absorb water through their roots. " +
+                "They use it in processes including photosynthesis."
+        }
+    ];
+
+    function getTopicKnowledge(question) {
+        const text = clean(question);
+
+        return TOPIC_KNOWLEDGE.find(item =>
+            item.match.test(text)
+        ) || null;
+    }
+
+    /* =====================================================
+       6. GENERAL FOLLOW-UP RESPONSES
+    ===================================================== */
+
+    function getSummary(original) {
+        const sentences = String(original || "")
+            .match(/[^.!?]+[.!?]?/g) || [];
+
+        return sentences
+            .map(sentence => sentence.trim())
+            .filter(Boolean)
+            .slice(0, 2)
+            .join(" ");
+    }
+
+    async function processFollowUp(input) {
+        const intent = getFollowUpIntent(input);
+
+        if (!intent) return null;
+
+        if (!ensureAnchor()) {
+            return response(
+                "I need a little more conversation context. " +
+                "Please ask your original question again.",
+                false
+            );
+        }
+
+        const original = anchorAnswer;
+        const question = anchorQuestion;
+        const knowledge = getTopicKnowledge(question);
+
+        let result;
+
+        if (intent === "repeat") {
+            result = response(
+                lastAssistantResponse || original
+            );
+        }
+
+        else if (intent === "summarize") {
+            if (anchorMathResult !== null) {
+                result = response(
+                    "Here's the short version:\n\n" +
+                    anchorMathExpression + " = " +
+                    formatNumber(anchorMathResult) + "."
+                );
+            } else {
+                const summary = knowledge
+                    ? knowledge.explanation.split("\n\n")[0]
+                    : getSummary(original);
+
+                result = response(
+                    "Here's the short version:\n\n" + summary
+                );
+            }
+        }
+
+        else if (intent === "simplify") {
+            if (anchorMathResult !== null) {
+                result = response(getSimpleMathExplanation());
+            } else if (knowledge) {
+                result = response(
+                    "In simple words:\n\n" +
+                    knowledge.explanation.split("\n\n")[0]
+                );
+            } else {
+                result = response(
+                    "In simple words:\n\n" + original
+                );
+            }
+        }
+
+        else if (intent === "explain") {
+            if (anchorMathResult !== null) {
+                result = response(getSimpleMathExplanation());
+            } else if (knowledge) {
+                result = response(
+                    "Let's explore the topic in more detail:\n\n" +
+                    knowledge.explanation
+                );
+            } else {
+                const expanded = await originalBrain(
+                    "Explain the following original answer more clearly. " +
+                    "Only use information you can support. If you cannot " +
+                    "add reliable information, say so.\n\n" +
+                    "Original question: " + question +
+                    "\nOriginal answer: " + original
+                );
+
+                const checked = validateResponse(expanded);
+
+                result = checked.answered &&
+                    checked.text &&
+                    checked.text !== original
+                    ? checked
+                    : response(
+                        "I can explain the information I have, but " +
+                        "I don't have enough reliable details to expand " +
+                        "this topic further yet. Please ask about a " +
+                        "specific part."
+                    );
+            }
+        }
+
+        else if (intent === "example") {
+            if (anchorMathResult !== null) {
+                result = response(getMathExample());
+            } else if (knowledge) {
+                result = response(knowledge.example);
+            } else {
+                const example = await originalBrain(
+                    "Give one simple, accurate example related to this " +
+                    "exchange. Do not invent facts.\n\n" +
+                    "Original question: " + question +
+                    "\nOriginal answer: " + original
+                );
+
+                const checked = validateResponse(example);
+
+                result = checked.answered &&
+                    checked.text &&
+                    checked.text !== original
+                    ? checked
+                    : response(
+                        "I don't have enough reliable information " +
+                        "to create a useful example for this topic yet."
+                    );
+            }
+        }
+
+        else if (intent === "why") {
+            if (anchorMathResult !== null) {
+                result = response(getSimpleMathExplanation());
+            } else if (knowledge) {
+                result = response(
+                    "Here's the reasoning behind the explanation:\n\n" +
+                    knowledge.explanation.split("\n\n").slice(0, 2).join("\n\n")
+                );
+            } else {
+                const explanation = await originalBrain(
+                    "Explain the reasoning behind this original answer. " +
+                    "Do not invent facts.\n\n" +
+                    "Original question: " + question +
+                    "\nOriginal answer: " + original
+                );
+
+                const checked = validateResponse(explanation);
+
+                result = checked.answered &&
+                    checked.text &&
+                    checked.text !== original
+                    ? checked
+                    : response(
+                        "My original answer was:\n\n" + original +
+                        "\n\nI don't have enough additional information " +
+                        "to explain its reasoning reliably yet."
+                    );
+            }
+        }
+
+        if (result) rememberFollowUp(result.text);
+
+        return result || null;
+    }
+
+    /* =====================================================
+       7. INTENT CLASSIFICATION
+    ===================================================== */
+
+    function classifyIntent(input) {
+        const text = clean(input);
+
+        if (isFollowUp(text)) return "follow_up";
+
+        if (/^(hi|hello|hey|good morning|good evening)$/.test(text)) {
+            return "greeting";
+        }
+
+        if (/^(thanks|thank you|thx)$/.test(text)) {
+            return "gratitude";
+        }
+
+        if (/^(bye|goodbye|see you)$/.test(text)) {
+            return "farewell";
+        }
+
+        if (/\b(compare|difference between|different from)\b/.test(text)) {
+            return "comparison";
+        }
+
+        if (/^(why|how|explain|describe|what is|tell me about)\b/.test(text)) {
+            return "knowledge";
+        }
+
+        if (/\b(remember|recall|forget|memory)\b/.test(text)) {
+            return "memory";
+        }
+
+        if (/\b(calculate|compute|solve|what is)\b/.test(text)) {
+            return "calculation_or_question";
+        }
+
+        return "general";
+    }
+
+    /* =====================================================
+       8. RESPONSE VALIDATION
+    ===================================================== */
+
+    function validateResponse(result) {
+        if (!result || typeof result !== "object") {
+            return response(
+                "I couldn't produce a reliable response. Please try rephrasing.",
+                false
+            );
+        }
+
+        const text = String(result.text || "").trim();
+
+        if (!text) {
+            return response(
+                "I don't have a reliable answer to that yet.",
+                false
+            );
+        }
+
+        return {
+            answered: result.answered !== false,
+            text,
+            language: result.language || "en-US"
+        };
+    }
+
+    /* =====================================================
+       9. MAIN INTELLIGENCE PIPELINE
+    ===================================================== */
+
+    async function getIntelligentResponse(input) {
+        const text = String(input || "").trim();
+
+        if (!text) {
+            return response("Please enter a message.", false);
+        }
+
+        const intent = classifyIntent(text);
+
+        if (intent === "follow_up") {
+            const followUp = await processFollowUp(text);
+
+            if (followUp) return followUp;
+        }
+
+        const math = detectAdvancedMath(text);
+
+        if (math === "DIVISION_BY_ZERO") {
+            const result = response("Division by zero is undefined.");
+
+            rememberExchange(text, result.text, null, "");
+            return result;
+        }
+
+        if (math !== null) {
+            const expression = normalizeMathExpression(text);
+
+            const result = response(
+                "The answer is: " + formatNumber(math)
+            );
+
+            rememberExchange(
+                text,
+                result.text,
+                math,
+                expression
+            );
+
+            return result;
+        }
+
+        const result = validateResponse(
+            await originalBrain(text)
+        );
+
+        // Preserve the previous useful context if Brain V9 returns
+        // an unanswered fallback.
+        if (result.answered) {
+            rememberExchange(
+                text,
+                result.text,
+                null,
+                ""
+            );
+        }
+
+        return result;
+    }
+
+    /* =====================================================
+       10. PUBLIC API
+    ===================================================== */
+
+    window.getAethraResponse = getIntelligentResponse;
+
+    window.AethraIntelligenceV10 = {
+        version: CONFIG.version,
+
+        getStatus() {
+            return {
+                version: CONFIG.version,
+                loaded: true,
+                baseBrain: "V9.0",
+                contextAwareness: true,
+                stableFollowUpContext: true,
+                latestResponseRepeat: true,
+                contextualMathExplanations: true,
+                practicalMathExamples: true,
+                generalTopicExplanations: true,
+                generalTopicExamples: true,
+                improvedSummaries: true,
+                advancedCalculator: true,
+                safeExpressionParser: true,
+                knowledgeLibrary: true,
+                personalMemory: true,
+                cloudAIRequired: false
+            };
+        },
+
+        classifyIntent,
+        evaluateExpression,
+        getRecentContext: getRecentTurns,
+        getLastAssistantMessage,
+        getLastUserMessage,
+
+        getAnchor() {
+            return {
+                question: anchorQuestion,
+                answer: anchorAnswer,
+                lastAssistantResponse,
+                mathResult: anchorMathResult,
+                mathExpression: anchorMathExpression
+            };
+        },
+
+        resetContext() {
+            anchorQuestion = "";
+            anchorAnswer = "";
+            lastAssistantResponse = "";
+            anchorMathResult = null;
+            anchorMathExpression = "";
+
+            if (typeof clearAethraContext === "function") {
+                clearAethraContext();
+            }
+        }
+    };
+
+    console.log(
+        "AETHRA Intelligence V10.3 loaded successfully."
+    );
+
+})();

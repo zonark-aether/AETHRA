@@ -1,0 +1,1105 @@
+
+"use strict";
+
+/* =========================================
+   AETHRA APP CONTROL
+   Version 5.0
+   Universal Windows Application Launcher
+========================================= */
+
+(() => {
+
+    const AETHRAAppControl = {
+
+        version: "5.0",
+        initialized: false,
+
+        /* =================================
+           TEXT NORMALIZATION
+        ================================= */
+
+        normalize(input) {
+
+            return String(input || "")
+                .toLowerCase()
+                .normalize("NFKC")
+                .trim()
+                .replace(/[^a-z0-9\s]/g, " ")
+                .replace(/\s+/g, " ");
+        },
+
+
+        /* =================================
+           MAIN COMMAND RECOGNITION
+        ================================= */
+
+        getCommands(input) {
+
+            const text = this.normalize(input);
+
+            const commands = [
+
+                {
+                    patterns: [
+                        "open journey portal",
+                        "open portal",
+                        "show journey portal",
+                        "open dimension hub"
+                    ],
+                    action: () => this.openPortal()
+                },
+
+                {
+                    patterns: [
+                        "open game dimension",
+                        "open games",
+                        "show games",
+                        "launch games"
+                    ],
+                    action: () => this.navigate("games")
+                },
+
+                {
+                    patterns: [
+                        "open creativity dimension",
+                        "open creativity",
+                        "show creativity"
+                    ],
+                    action: () => this.navigate("creativity")
+                },
+
+                {
+                    patterns: [
+                        "open file dimension",
+                        "open files",
+                        "show files"
+                    ],
+                    action: () => this.navigate("files")
+                },
+
+                {
+                    patterns: [
+                        "go home",
+                        "open home",
+                        "return home",
+                        "show home"
+                    ],
+                    action: () => this.navigate("home")
+                },
+
+                {
+                    patterns: [
+                        "open recents",
+                        "show recents",
+                        "open recent chats",
+                        "show recent conversations"
+                    ],
+                    action: () => this.openRecents()
+                },
+
+                {
+                    patterns: [
+                        "close recents",
+                        "hide recents",
+                        "close recent chats"
+                    ],
+                    action: () => this.closeRecents()
+                }
+
+            ];
+
+            const matched = commands.find(command =>
+                command.patterns.includes(text)
+            );
+
+            if (matched) return matched;
+
+            // Existing built-in desktop applications.
+            const desktopCommand =
+                this.matchDesktopCommand(text);
+
+            if (desktopCommand) return desktopCommand;
+
+            // Existing website commands.
+            const websiteCommand =
+                this.matchWebsiteCommand(text);
+
+            if (websiteCommand) return websiteCommand;
+
+            // Dynamic installed application commands.
+            return this.matchInstalledAppCommand(text);
+        },
+
+
+        /* =================================
+           BUILT-IN DESKTOP APPLICATIONS
+        ================================= */
+
+        getApplications() {
+
+            return [
+
+                {
+                    id: "notepad",
+                    names: [
+                        "notepad",
+                        "note pad"
+                    ]
+                },
+
+                {
+                    id: "calculator",
+                    names: [
+                        "calculator",
+                        "calc",
+                        "windows calculator"
+                    ]
+                },
+
+                {
+                    id: "paint",
+                    names: [
+                        "paint",
+                        "ms paint",
+                        "microsoft paint"
+                    ]
+                },
+
+                {
+                    id: "chrome",
+                    names: [
+                        "chrome",
+                        "google chrome",
+                        "browser"
+                    ]
+                }
+
+            ];
+        },
+
+
+        matchDesktopCommand(text) {
+
+            const openPrefixes = [
+                "open ",
+                "launch ",
+                "start ",
+                "run ",
+                "please open ",
+                "please launch ",
+                "please start ",
+                "open the ",
+                "launch the ",
+                "start the "
+            ];
+
+            const closePrefixes = [
+                "close ",
+                "exit ",
+                "quit ",
+                "stop ",
+                "close the ",
+                "please close ",
+                "please exit "
+            ];
+
+            for (const app of this.getApplications()) {
+
+                for (const name of app.names) {
+
+                    for (const prefix of openPrefixes) {
+
+                        if (text === prefix + name) {
+
+                            return {
+                                action: () =>
+                                    this.openDesktopApp(app.id)
+                            };
+                        }
+                    }
+
+                    for (const prefix of closePrefixes) {
+
+                        if (text === prefix + name) {
+
+                            return {
+                                action: () =>
+                                    this.closeDesktopApp(app.id)
+                            };
+                        }
+                    }
+                }
+            }
+
+            return null;
+        },
+
+
+        async openDesktopApp(appId) {
+
+            if (
+                !window.AETHRADesktop ||
+                typeof window.AETHRADesktop.openApp !== "function"
+            ) {
+
+                return this.failure(
+                    "Desktop application control is unavailable. Please open AETHRA in its desktop application."
+                );
+            }
+
+            try {
+
+                const result =
+                    await window.AETHRADesktop.openApp(appId);
+
+                return {
+                    success: Boolean(result?.success),
+
+                    message: result?.message ||
+                        "The application launch could not be confirmed."
+                };
+
+            } catch (error) {
+
+                console.error(
+                    "AETHRA application launch error:",
+                    error
+                );
+
+                return this.failure(
+                    "I couldn't open that application."
+                );
+            }
+        },
+
+
+        async closeDesktopApp(appId) {
+
+            if (
+                !window.AETHRADesktop ||
+                typeof window.AETHRADesktop.closeApp !== "function"
+            ) {
+
+                return this.failure(
+                    "Desktop application control is unavailable."
+                );
+            }
+
+            try {
+
+                const result =
+                    await window.AETHRADesktop.closeApp(appId);
+
+                return {
+                    success: Boolean(result?.success),
+
+                    message: result?.message ||
+                        "The application close request could not be confirmed."
+                };
+
+            } catch (error) {
+
+                console.error(
+                    "AETHRA application closing error:",
+                    error
+                );
+
+                return this.failure(
+                    "I couldn't close that application."
+                );
+            }
+        },
+
+
+        /* =================================
+           UNIVERSAL APPLICATION COMMANDS
+        ================================= */
+
+        matchInstalledAppCommand(text) {
+
+            const openPrefixes = [
+                "open ",
+                "launch ",
+                "start ",
+                "run ",
+                "please open ",
+                "please launch ",
+                "please start ",
+                "open the ",
+                "launch the ",
+                "start the "
+            ];
+
+            const findPrefixes = [
+                "find ",
+                "search for ",
+                "locate ",
+                "show me ",
+                "find the ",
+                "search installed apps for "
+            ];
+
+            const listCommands = [
+                "list installed apps",
+                "show installed apps",
+                "show all installed apps",
+                "list all applications",
+                "show all applications",
+                "what apps are installed",
+                "which apps are installed"
+            ];
+
+            if (listCommands.includes(text)) {
+
+                return {
+                    action: () => this.listInstalledApps()
+                };
+            }
+
+            for (const prefix of findPrefixes) {
+
+                if (text.startsWith(prefix)) {
+
+                    const query = text.slice(prefix.length).trim();
+
+                    if (!query) return null;
+
+                    return {
+                        action: () =>
+                            this.findInstalledApp(query)
+                    };
+                }
+            }
+
+            for (const prefix of openPrefixes) {
+
+                if (text.startsWith(prefix)) {
+
+                    const query = text.slice(prefix.length).trim();
+
+                    if (!query) return null;
+
+                    // Avoid treating website commands as applications.
+                    if (
+                        query.endsWith(" website") ||
+                        query.endsWith(" site")
+                    ) {
+                        return null;
+                    }
+
+                    return {
+                        action: () =>
+                            this.launchInstalledApp(query)
+                    };
+                }
+            }
+
+            return null;
+        },
+
+
+        /* =================================
+           APPLICATION NAME ALIASES
+        ================================= */
+
+        
+getApplicationAliases(query) {
+
+    const aliases = {
+        "word": [
+            "word",
+            "microsoft word",
+            "ms word"
+        ],
+
+        "ms word": [
+            "word",
+            "microsoft word",
+            "ms word"
+        ],
+
+        "excel": [
+            "excel",
+            "microsoft excel",
+            "ms excel"
+        ],
+
+        "ms excel": [
+            "excel",
+            "microsoft excel",
+            "ms excel"
+        ],
+
+        "powerpoint": [
+            "powerpoint",
+            "power point",
+            "microsoft powerpoint",
+            "ms powerpoint",
+            "ms power point"
+        ],
+
+        "ms powerpoint": [
+            "powerpoint",
+            "power point",
+            "microsoft powerpoint",
+            "ms powerpoint",
+            "ms power point"
+        ],
+
+        "photoshop": [
+            "photoshop",
+            "adobe photoshop"
+        ],
+
+        "whatsapp": [
+            "whatsapp",
+            "whatsapp desktop"
+        ],
+
+        "outlook": [
+            "outlook",
+            "microsoft outlook",
+            "ms outlook"
+        ],
+
+        "edge": [
+            "edge",
+            "microsoft edge"
+        ],
+
+        "teams": [
+            "teams",
+            "microsoft teams",
+            "ms teams"
+        ]
+    };
+
+    return aliases[query] || [query];
+},
+
+
+
+        /* =================================
+           GET INSTALLED APPLICATIONS
+        ================================= */
+
+        async getInstalledApps() {
+
+            if (
+                !window.AETHRADesktop ||
+                typeof window.AETHRADesktop.getInstalledApps !== "function"
+            ) {
+
+                return {
+                    success: false,
+                    apps: [],
+                    message:
+                        "Installed application discovery is only available in AETHRA Desktop."
+                };
+            }
+
+            try {
+
+                const apps =
+                    await window.AETHRADesktop.getInstalledApps();
+
+                if (!Array.isArray(apps)) {
+
+                    return {
+                        success: false,
+                        apps: [],
+                        message:
+                            "Windows did not return a valid application list."
+                    };
+                }
+
+                return {
+                    success: true,
+                    apps
+                };
+
+            } catch (error) {
+
+                console.error(
+                    "Application discovery error:",
+                    error
+                );
+
+                return {
+                    success: false,
+                    apps: [],
+                    message:
+                        "I couldn't retrieve the installed application list."
+                };
+            }
+        },
+
+
+        /* =================================
+           MATCH APPLICATION NAMES
+        ================================= */
+
+       
+findMatchingApps(apps, query) {
+
+    const normalizedQuery = this.normalize(query);
+
+    const aliases =
+        this.getApplicationAliases(normalizedQuery);
+
+    const validApps = apps.filter(app =>
+        app &&
+        typeof app.name === "string" &&
+        typeof app.key === "string"
+    );
+
+    // First: find exact matches using aliases.
+    const exactMatches = validApps.filter(app => {
+
+        const appName = this.normalize(app.name);
+
+        return aliases.includes(appName);
+    });
+
+    // Never include partial matches when exact matches exist.
+    if (exactMatches.length > 0) {
+        return exactMatches;
+    }
+
+    // Second: search partial matches only if necessary.
+    return validApps.filter(app => {
+
+        const appName = this.normalize(app.name);
+
+        return (
+            appName.includes(normalizedQuery) ||
+            normalizedQuery.includes(appName)
+        );
+    });
+},
+
+
+        /* =================================
+           FIND AN INSTALLED APPLICATION
+        ================================= */
+
+        async findInstalledApp(query) {
+
+            const result = await this.getInstalledApps();
+
+            if (!result.success) {
+
+                return this.failure(result.message);
+            }
+
+            const matches =
+                this.findMatchingApps(result.apps, query);
+
+            if (matches.length === 0) {
+
+                return this.failure(
+                    "I couldn't find '" +
+                    query +
+                    "' in the Windows Start Menu application list."
+                );
+            }
+
+            const names = matches
+                .slice(0, 12)
+                .map(app => app.name);
+
+            return {
+                success: true,
+
+                message:
+                    "I found " +
+                    matches.length +
+                    " matching application(s): " +
+                    names.join(", ") +
+                    "."
+            };
+        },
+
+
+        /* =================================
+           LIST INSTALLED APPLICATIONS
+        ================================= */
+
+        async listInstalledApps() {
+
+            const result = await this.getInstalledApps();
+
+            if (!result.success) {
+
+                return this.failure(result.message);
+            }
+
+            if (result.apps.length === 0) {
+
+                return this.failure(
+                    "No registered Start Menu applications were found."
+                );
+            }
+
+            const names = result.apps
+                .slice(0, 20)
+                .map(app => app.name);
+
+            return {
+                success: true,
+
+                message:
+                    "I found " +
+                    result.apps.length +
+                    " registered applications. Here are the first " +
+                    names.length +
+                    ": " +
+                    names.join(", ") +
+                    "."
+            };
+        },
+
+
+        /* =================================
+           LAUNCH AN INSTALLED APPLICATION
+        ================================= */
+
+        async launchInstalledApp(query) {
+
+            if (
+                !window.AETHRADesktop ||
+                typeof window.AETHRADesktop.openInstalledApp !== "function"
+            ) {
+
+                return this.failure(
+                    "Universal application launching is unavailable. Please use AETHRA Desktop."
+                );
+            }
+
+            const result = await this.getInstalledApps();
+
+            if (!result.success) {
+
+                return this.failure(result.message);
+            }
+
+            const matches =
+                this.findMatchingApps(result.apps, query);
+
+            if (matches.length === 0) {
+
+                return this.failure(
+                    "I couldn't find '" +
+                    query +
+                    "' in your registered Windows applications."
+                );
+            }
+
+            if (matches.length > 1) {
+
+                const names = matches
+                    .slice(0, 8)
+                    .map(app => app.name);
+
+                return this.failure(
+                    "I found multiple matching applications: " +
+                    names.join(", ") +
+                    ". Please specify the exact application name."
+                );
+            }
+
+            const selectedApp = matches[0];
+
+            try {
+
+                const launchResult =
+                    await window.AETHRADesktop.openInstalledApp(
+                        selectedApp.key
+                    );
+
+                return {
+                    success: Boolean(launchResult?.success),
+
+                    message:
+                        launchResult?.message ||
+                        "I couldn't confirm that " +
+                        selectedApp.name +
+                        " opened."
+                };
+
+            } catch (error) {
+
+                console.error(
+                    "Universal application launch error:",
+                    error
+                );
+
+                return this.failure(
+                    "I couldn't launch " +
+                    selectedApp.name +
+                    "."
+                );
+            }
+        },
+
+
+        /* =================================
+           WEBSITE COMMANDS
+        ================================= */
+
+        getWebsites() {
+
+            return [
+
+                {
+                    names: [
+                        "youtube",
+                        "you tube"
+                    ],
+                    url: "https://www.youtube.com"
+                },
+
+                {
+                    names: [
+                        "instagram",
+                        "insta"
+                    ],
+                    url: "https://www.instagram.com"
+                },
+
+                {
+                    names: [
+                        "tiktok",
+                        "tik tok"
+                    ],
+                    url: "https://www.tiktok.com"
+                },
+
+                {
+                    names: [
+                        "chatgpt",
+                        "chat gpt"
+                    ],
+                    url: "https://chatgpt.com"
+                },
+
+                {
+                    names: [
+                        "google",
+                        "google search"
+                    ],
+                    url: "https://www.google.com"
+                },
+
+                {
+                    names: [
+                        "facebook",
+                        "fb"
+                    ],
+                    url: "https://www.facebook.com"
+                },
+
+                {
+                    names: [
+                        "github",
+                        "git hub"
+                    ],
+                    url: "https://github.com"
+                },
+
+                {
+                    names: [
+                        "wikipedia",
+                        "wiki"
+                    ],
+                    url: "https://www.wikipedia.org"
+                },
+
+                {
+                    names: [
+                        "reddit"
+                    ],
+                    url: "https://www.reddit.com"
+                },
+
+                {
+                    names: [
+                        "netflix"
+                    ],
+                    url: "https://www.netflix.com"
+                }
+
+            ];
+        },
+
+
+        matchWebsiteCommand(text) {
+
+            const prefixes = [
+                "open ",
+                "visit ",
+                "go to ",
+                "browse ",
+                "open the ",
+                "visit the ",
+                "open website ",
+                "open the website ",
+                "go to the "
+            ];
+
+            for (const website of this.getWebsites()) {
+
+                for (const name of website.names) {
+
+                    for (const prefix of prefixes) {
+
+                        if (text === prefix + name) {
+
+                            return {
+                                action: () =>
+                                    this.openWebsite(website.url)
+                            };
+                        }
+                    }
+
+                    if (
+                        text === "open " + name + " website" ||
+                        text === "visit " + name + " website" ||
+                        text === "open " + name + " site"
+                    ) {
+
+                        return {
+                            action: () =>
+                                this.openWebsite(website.url)
+                        };
+                    }
+                }
+            }
+
+            return null;
+        },
+
+
+        async openWebsite(url) {
+
+            if (
+                !window.AETHRADesktop ||
+                typeof window.AETHRADesktop.openWebsite !== "function"
+            ) {
+
+                return this.failure(
+                    "Website integration is unavailable. Please use AETHRA's desktop application."
+                );
+            }
+
+            try {
+
+                const result =
+                    await window.AETHRADesktop.openWebsite(url);
+
+                return {
+                    success: Boolean(result?.success),
+
+                    message: result?.message ||
+                        "Website opening could not be confirmed."
+                };
+
+            } catch (error) {
+
+                console.error(
+                    "AETHRA website opening error:",
+                    error
+                );
+
+                return this.failure(
+                    "I couldn't open that website."
+                );
+            }
+        },
+
+
+        /* =================================
+           AETHRA INTERNAL NAVIGATION
+        ================================= */
+
+        navigate(view) {
+
+            if (
+                window.AETHRAPortal &&
+                typeof window.AETHRAPortal.navigateTo === "function"
+            ) {
+
+                window.AETHRAPortal.navigateTo(view);
+
+                return true;
+            }
+
+            return false;
+        },
+
+
+        openPortal() {
+
+            if (
+                window.AETHRAPortal &&
+                typeof window.AETHRAPortal.openHub === "function"
+            ) {
+
+                window.AETHRAPortal.openHub();
+
+                return true;
+            }
+
+            const button =
+                document.getElementById("moreBtn");
+
+            if (button) {
+
+                button.click();
+
+                return true;
+            }
+
+            return false;
+        },
+
+
+        openRecents() {
+
+            const button =
+                document.getElementById("menuBtn");
+
+            if (button) {
+
+                button.click();
+
+                return true;
+            }
+
+            return false;
+        },
+
+
+        closeRecents() {
+
+            const panel =
+                document.getElementById("recentsPanel");
+
+            if (!panel) return false;
+
+            if (!panel.classList.contains("is-open")) {
+                return true;
+            }
+
+            const button =
+                document.getElementById("closeRecentsBtn");
+
+            if (button) {
+
+                button.click();
+
+                return true;
+            }
+
+            return false;
+        },
+
+
+        /* =================================
+           RESPONSE HELPERS
+        ================================= */
+
+        failure(message) {
+
+            return {
+                success: false,
+                message: message
+            };
+        },
+
+
+        async process(input) {
+
+            const command = this.getCommands(input);
+
+            if (!command) {
+
+                return {
+                    handled: false,
+                    success: false,
+                    message: ""
+                };
+            }
+
+            try {
+
+                const result =
+                    await command.action();
+
+                if (
+                    result &&
+                    typeof result === "object" &&
+                    typeof result.success === "boolean"
+                ) {
+
+                    return {
+                        handled: true,
+                        success: result.success,
+                        message: result.message
+                    };
+                }
+
+                return {
+                    handled: true,
+                    success: Boolean(result),
+
+                    message: result
+                        ? "Your command has been completed."
+                        : "This feature is not connected yet."
+                };
+
+            } catch (error) {
+
+                console.error(
+                    "AETHRA App Control Error:",
+                    error
+                );
+
+                return {
+                    handled: true,
+                    success: false,
+                    message:
+                        "The requested command could not be completed."
+                };
+            }
+        },
+
+
+        /* =================================
+           INITIALIZATION
+        ================================= */
+
+        initialize() {
+
+            if (this.initialized) return;
+
+            this.initialized = true;
+
+            console.log(
+                "AETHRA App Control v" +
+                this.version +
+                " initialized."
+            );
+        }
+
+    };
+
+
+    window.AETHRAAppControl = AETHRAAppControl;
+
+    AETHRAAppControl.initialize();
+
+})();
+
+
+

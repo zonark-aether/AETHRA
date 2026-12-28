@@ -1,0 +1,1221 @@
+
+/* =========================================================
+   AETHRA SETTINGS SYSTEM — VERSION 2.1
+   Fixed voice selection and initialization.
+   Preserves existing settings and keyboard shortcuts.
+========================================================= */
+
+(() => {
+    "use strict";
+
+    const STORAGE_KEY = "aethraSettingsV1";
+
+    const defaults = {
+        characterHair: "darkBrown",
+characterHairstyle: "open",
+        assistantName: "AETHRA",
+        startupMode: "home",
+        theme: "classic",
+        darkMode: true,
+        glassEffects: true,
+        transparency: 75,
+        glowIntensity: 70,
+        chatMode: "standard",
+        chatEditing: true,
+        personality: "balanced",
+        voiceRate: 0.95,
+        voicePitch: 1.10,
+        voiceVolume: 1,
+        voiceName: "",
+        language: "en-US",
+        memoryPreference: true,
+        anonymize: false,
+        shortcuts: true
+        
+   
+   
+   
+    };
+
+    let settings = loadSettings();
+    let activeCategory = "general";
+
+    const categories = [
+        ["general", "⚙", "General"],
+        ["appearance", "◈", "Appearance"],
+        ["character", "✦", "Character"],
+        ["themes", "◐", "Themes"],
+        ["chat", "▤", "Chat"],
+        ["personality", "✧", "Personality"],
+        ["voice", "♫", "Voice"],
+        ["language", "◎", "Language"],
+        ["memory", "◉", "Memory"],
+        ["privacy", "◇", "Privacy"],
+        ["shortcuts", "⌨", "Shortcuts"],
+        ["storage", "▣", "Storage"]
+    ];
+
+    function loadSettings() {
+        try {
+            const saved = JSON.parse(
+                localStorage.getItem(STORAGE_KEY) || "{}"
+            );
+
+           const mergedSettings = { ...defaults, ...saved };
+
+// Migrate the old Productivity Dimension preference.
+if (mergedSettings.startupMode === "productivity") {
+    mergedSettings.startupMode = "creativity";
+}
+
+return mergedSettings;
+
+        } catch (error) {
+            console.warn("AETHRA settings could not be loaded.", error);
+            return { ...defaults };
+        }
+    }
+
+    function saveSettings() {
+        try {
+            localStorage.setItem(
+                STORAGE_KEY,
+                JSON.stringify(settings)
+            );
+
+            window.dispatchEvent(
+                new CustomEvent("aethra:settings-change", {
+                    detail: { ...settings }
+                })
+            );
+
+            return true;
+        } catch (error) {
+            console.error("AETHRA settings save failed:", error);
+            updateSaveStatus("Could not save settings.");
+            return false;
+        }
+    }
+
+    function escapeHTML(value) {
+        return String(value ?? "").replace(/[&<>"']/g, char => ({
+            "&": "&amp;",
+            "<": "&lt;",
+            ">": "&gt;",
+            '"': "&quot;",
+            "'": "&#39;"
+        })[char]);
+    }
+
+   
+function loadCSS() {
+
+    // Load AETHRA Settings CSS
+    if (!document.getElementById("aethraSettingsCSS")) {
+        const settingsLink = document.createElement("link");
+
+        settingsLink.id = "aethraSettingsCSS";
+        settingsLink.rel = "stylesheet";
+        settingsLink.href = "settings.css";
+
+        document.head.appendChild(settingsLink);
+    }
+
+    // Load Cosmic Violet Glass Theme CSS
+    if (!document.getElementById("cosmicVioletGlassCSS")) {
+        const cosmicLink = document.createElement("link");
+
+        cosmicLink.id = "cosmicVioletGlassCSS";
+        cosmicLink.rel = "stylesheet";
+        cosmicLink.href = "cosmic-violet-glass.css";
+
+        document.head.appendChild(cosmicLink);
+    }
+
+}
+
+    function applyTheme() {
+        document.body.dataset.aethraTheme = settings.theme;
+        document.body.dataset.aethraGlass =
+            settings.glassEffects ? "on" : "off";
+
+        const root = document.documentElement;
+
+        root.style.setProperty(
+            "--aethra-glass-opacity",
+            settings.transparency / 100
+        );
+
+        root.style.setProperty(
+            "--aethra-glow-strength",
+            settings.glowIntensity / 100
+        );
+
+        document.body.classList.toggle(
+            "aethra-settings-light",
+            !settings.darkMode
+        );
+
+        document.body.dataset.aethraChatMode = settings.chatMode;
+        document.body.dataset.aethraPersonality = settings.personality;
+    }
+
+    function applyAssistantName() {
+        const name = settings.assistantName.trim() || "AETHRA";
+
+        const brand = document.querySelector(".brand h1");
+        if (brand) brand.textContent = name;
+
+        document.title = `${name} — Personal AI`;
+        document.body.dataset.aethraName = name;
+    }
+
+    function applyLanguage() {
+        const selector = document.getElementById("languageSelect");
+
+        if (!selector) return;
+
+        selector.value = settings.language;
+
+        selector.dispatchEvent(
+            new Event("change", { bubbles: true })
+        );
+    }
+
+    function applyAllSettings() {
+        applyTheme();
+        applyAssistantName();
+        applyLanguage();
+        applyVoiceSettings();
+
+        window.dispatchEvent(
+            new CustomEvent("aethra:settings-applied", {
+                detail: { ...settings }
+            })
+        );
+    }
+
+    function row(label, description, control) {
+        return `
+            <div class="st-row">
+                <div class="st-row-info">
+                    <strong>${label}</strong>
+                    <span>${description}</span>
+                </div>
+                <div class="st-control">${control}</div>
+            </div>
+        `;
+    }
+
+    function toggle(key) {
+        return `
+            <label class="st-switch">
+                <input type="checkbox"
+                    data-setting="${key}"
+                    ${settings[key] ? "checked" : ""}>
+                <span class="st-slider"></span>
+            </label>
+        `;
+    }
+
+    function select(key, options) {
+        return `
+            <select data-setting="${key}">
+                ${options.map(([value, label]) => `
+                    <option value="${value}"
+                        ${settings[key] === value ? "selected" : ""}>
+                        ${label}
+                    </option>
+                `).join("")}
+            </select>
+        `;
+    }
+
+    function range(key, min, max, step, suffix = "") {
+        return `
+            <div class="st-range-control">
+                <input type="range"
+                    data-setting="${key}"
+                    min="${min}"
+                    max="${max}"
+                    step="${step}"
+                    value="${settings[key]}">
+                <output>${settings[key]}${suffix}</output>
+            </div>
+        `;
+    }
+
+    function themeCard(id, name, description, accent, background) {
+        return `
+            <button type="button"
+                class="st-theme-card
+                ${settings.theme === id ? "selected" : ""}"
+                data-theme-choice="${id}">
+
+                <span class="st-theme-preview"
+                    style="--preview-accent:${accent};
+                    --preview-bg:${background}">
+                    <i></i><i></i><i></i>
+                </span>
+
+                <strong>${name}</strong>
+                <small>${description}</small>
+
+                ${settings.theme === id ? "<b>✓ Selected</b>" : ""}
+            </button>
+        `;
+    }
+
+    function renderCategory(category) {
+        switch (category) {
+
+            case "general":
+                return `
+                    <h2>General Settings</h2>
+                    <p class="st-description">
+                        Configure AETHRA's basic preferences.
+                    </p>
+
+                    ${row(
+                        "Assistant Name",
+                        "Change the displayed assistant name.",
+                        `<input type="text"
+                            maxlength="30"
+                            data-setting="assistantName"
+                            value="${escapeHTML(settings.assistantName)}">`
+                    )}
+
+                    ${row(
+                        "Startup Mode",
+                        "Choose your preferred starting destination.",
+                        select("startupMode", [
+                            ["home", "Home"],
+                            ["games", "Games Dimension"],
+                            ["productivity", "Creativity Dimension"]
+                        ])
+                    )}
+
+                    <div class="st-notice">
+                        Assistant name changes are applied immediately.
+                        Startup destination is saved as a preference;
+                        automatic startup navigation is not connected yet.
+                    </div>
+                `;
+
+            case "appearance":
+                return `
+                    <h2>Appearance</h2>
+                    <p class="st-description">
+                        Adjust the visual effects of AETHRA.
+                    </p>
+
+                    ${row(
+                        "Dark Mode",
+                        "Use the dark interface.",
+                        toggle("darkMode")
+                    )}
+
+                    ${row(
+                        "Glass Effects",
+                        "Enable translucent settings panels.",
+                        toggle("glassEffects")
+                    )}
+
+                    ${row(
+                        "Transparency",
+                        "Adjust settings panel transparency.",
+                        range("transparency", 20, 100, 5, "%")
+                    )}
+
+                    ${row(
+                        "Glow Intensity",
+                        "Adjust the interface glow intensity.",
+                        range("glowIntensity", 0, 100, 5, "%")
+                    )}
+                `;
+
+case "character":
+    return `
+        <h2>Character Customization</h2>
+        <p class="st-description">
+            Customize AETHRA's appearance and personal style.
+        </p>
+
+        ${row("Hair Colour",
+            "Choose AETHRA's signature hair colour.",
+            select("characterHair", [
+                ["darkPurple", "Dark Purple"],
+                ["black", "Black"],
+                ["darkBrown", "Dark Brown"]
+            ]))}
+
+        ${row("Hairstyle",
+            "Choose AETHRA's hairstyle.",
+            select("characterHairstyle", [
+                ["open", "Open Hair"],
+                ["ponytail", "High Ponytail"]
+            ]))}
+
+        <div class="st-character-info">
+            <div class="st-character-symbol">✧</div>
+            <h3>AETHRA — Character Profile</h3>
+            <p>
+                Mature adult character design, elegant fully covered
+                futuristic clothing, and a holographic presentation.
+            </p>
+            <span>6 appearance combinations available</span>
+        </div>
+
+        <div class="st-notice">
+            Your selections are saved automatically.
+            Character artwork and Home-screen integration
+            are the next development step.
+        </div>
+    `;
+
+
+
+
+            case "themes":
+                return `
+                    <h2>Theme Selection</h2>
+                    <p class="st-description">
+                        Choose AETHRA's visual theme.
+                    </p>
+
+                    <div class="st-theme-grid">
+                        ${themeCard(
+                            "classic",
+                            "AETHRA Classic",
+                            "Purple, Black & Silver",
+                            "#a66bff",
+                            "#090812"
+                        )}
+
+                        ${themeCard(
+                            "ocean",
+                            "Midnight Ocean",
+                            "Deep Blue & Cyan",
+                            "#20c8ed",
+                            "#06152b"
+                        )}
+
+                        ${themeCard(
+                            "ice",
+                            "Ice Crystal",
+                            "Silver & Ice Blue",
+                            "#a9e9ff",
+                            "#dceefa"
+                        )}
+
+                        ${themeCard(
+                            "neon",
+                            "Holographic Neon",
+                            "Violet & Electric Blue",
+                            "#ed54ff",
+                            "#100522"
+                        )}
+
+                       ${themeCard(
+                            "cosmic",
+                            "Cosmic Violet Glass",
+                            "Violet, Blue & Glass",
+                            "#9b8cff",
+                            "#080b20"
+                        )}
+
+                    </div>
+                `;
+
+            case "chat":
+                return `
+                    <h2>Chat Settings</h2>
+                    <p class="st-description">
+                        Configure your chat preferences.
+                    </p>
+
+                    ${row(
+                        "Chat Mode",
+                        "Choose your preferred response format.",
+                        select("chatMode", [
+                            ["standard", "Standard"],
+                            ["concise", "Concise"],
+                            ["detailed", "Detailed"]
+                        ])
+                    )}
+
+                    ${row(
+                        "Enable Chat Editing",
+                        "Save your chat editing preference.",
+                        toggle("chatEditing")
+                    )}
+
+                    <div class="st-notice">
+                        Chat mode is exposed through the settings-change
+                        event and page data attributes. Full message-editing
+                        functionality still requires chat-engine integration.
+                    </div>
+                `;
+
+            case "personality":
+                return `
+                    <h2>Personality</h2>
+                    <p class="st-description">
+                        Select AETHRA's communication preference.
+                    </p>
+
+                    ${row(
+                        "Communication Style",
+                        "Choose how AETHRA should communicate.",
+                        select("personality", [
+                            ["balanced", "Balanced"],
+                            ["professional", "Professional"],
+                            ["friendly", "Friendly"],
+                            ["concise", "Concise"]
+                        ])
+                    )}
+
+                    <div class="st-notice">
+                        Your selected style is saved and exposed to other
+                        AETHRA modules. The existing brain response rules
+                        still need a separate integration to change
+                        generated answers.
+                    </div>
+                `;
+
+            case "voice":
+    return `
+        <h2>Voice Settings</h2>
+        <p class="st-description">
+            Configure AETHRA's speech output.
+        </p>
+
+        ${row(
+            "Available Voice",
+            "Choose a voice installed in your browser.",
+            `<select id="stVoiceSelect">
+                <option value="">Browser default</option>
+            </select>`
+        )}
+
+        ${row(
+            "Speech Speed",
+            "Adjust speaking speed.",
+            range("voiceRate", 0.5, 2, 0.05)
+        )}
+
+        ${row(
+            "Voice Pitch",
+            "Adjust voice pitch.",
+            range("voicePitch", 0, 2, 0.05)
+        )}
+
+        ${row(
+            "Volume",
+            "Adjust speech volume.",
+            range("voiceVolume", 0, 1, 0.05)
+        )}
+
+        <div class="st-voice-test-area">
+            <button type="button"
+                class="st-primary-btn"
+                id="stTestVoice">
+                ♫ Test Voice
+            </button>
+        </div>
+
+        <div class="st-notice">
+            Urdu speech depends on compatible voices installed
+            in your browser or operating system.
+        </div>
+    `;
+    
+            case "language":
+                return `
+                    <h2>Language Settings</h2>
+                    <p class="st-description">
+                        Choose AETHRA's language preference.
+                    </p>
+
+                    ${row(
+                        "Interface Language",
+                        "Select your preferred language.",
+                        select("language", [
+                            ["en-US", "English"],
+                            ["ur-PK", "اردو"]
+                        ])
+                    )}
+
+                    <div class="st-notice">
+                        Language changes are also sent to the existing
+                        language selector and its change listeners.
+                        Urdu text-to-speech availability depends on
+                        installed browser voices.
+                    </div>
+                `;
+
+            case "memory":
+                return `
+                    <h2>Memory Preferences</h2>
+                    <p class="st-description">
+                        Configure your memory preference.
+                    </p>
+
+                    ${row(
+                        "Memory Preference",
+                        "Enable or disable this preference flag.",
+                        toggle("memoryPreference")
+                    )}
+
+                    <div class="st-notice">
+                        This preference does not delete existing chats,
+                        projects, saved memories or browser storage.
+                        Memory-engine integration is still required.
+                    </div>
+                `;
+
+            case "privacy":
+                return `
+                    <h2>Privacy Settings</h2>
+                    <p class="st-description">
+                        Configure your privacy preference.
+                    </p>
+
+                    ${row(
+                        "Anonymize",
+                        "Enable the anonymization preference flag.",
+                        toggle("anonymize")
+                    )}
+
+                    <div class="st-notice">
+                        This saves your preference but does not yet
+                        rewrite messages, exports or stored personal data.
+                        Do not treat it as an active privacy filter.
+                    </div>
+                `;
+
+            case "shortcuts":
+                return `
+                    <h2>Keyboard Shortcuts</h2>
+                    <p class="st-description">
+                        Available AETHRA keyboard commands.
+                    </p>
+
+                    <div class="st-shortcut">
+                        <span>Open Recents</span>
+                        <kbd>F8</kbd>
+                    </div>
+
+                    <div class="st-shortcut">
+                        <span>Voice Input</span>
+                        <kbd>F9</kbd>
+                    </div>
+
+                    <div class="st-shortcut">
+                        <span>Dimension Hub</span>
+                        <kbd>F10</kbd>
+                    </div>
+
+                    <div class="st-shortcut">
+                        <span>Open Settings</span>
+                        <kbd>Ctrl</kbd> + <kbd>,</kbd>
+                    </div>
+
+                    <div class="st-shortcut">
+                        <span>Close Panels</span>
+                        <kbd>Esc</kbd>
+                    </div>
+
+                    ${row(
+                        "Enable Settings Shortcuts",
+                        "Enable or disable Ctrl + comma.",
+                        toggle("shortcuts")
+                    )}
+                `;
+
+            case "storage":
+                return `
+                    <h2>Settings Storage</h2>
+                    <p class="st-description">
+                        Manage your local settings.
+                    </p>
+
+                    <div class="st-notice">
+                        These preferences are stored separately from
+                        your conversations, projects, notes and tasks.
+                        Exporting settings does not export personal chats.
+                    </div>
+
+                    <button class="st-primary-btn" id="stExport">
+                        ↓ Export Settings
+                    </button>
+
+                    <button class="st-danger-btn" id="stReset">
+                        Reset Settings
+                    </button>
+                `;
+        }
+
+        return "<p>Settings category unavailable.</p>";
+    }
+
+    function createInterface() {
+        if (document.getElementById("aethraSettingsOverlay")) return;
+
+        const topbar = document.querySelector(".topbar");
+
+        if (!topbar) {
+            console.error("AETHRA Settings: topbar not found.");
+            return;
+        }
+
+        const openButton = document.createElement("button");
+
+        openButton.id = "openAethraSettings";
+        openButton.className = "st-open-btn";
+        openButton.type = "button";
+        openButton.title = "Open Settings";
+        openButton.setAttribute("aria-label", "Open Settings");
+        openButton.textContent = "⚙";
+
+        topbar.appendChild(openButton);
+
+        const overlay = document.createElement("div");
+
+        overlay.id = "aethraSettingsOverlay";
+        overlay.className = "st-overlay";
+        overlay.hidden = true;
+
+        overlay.innerHTML = `
+            <section class="st-window"
+                role="dialog"
+                aria-modal="true"
+                aria-label="AETHRA Settings">
+
+                <header class="st-header">
+                    <div>
+                        <span class="st-eyebrow">
+                            PERSONAL INTELLIGENCE SYSTEM
+                        </span>
+                        <h1>⚙ AETHRA Settings</h1>
+                    </div>
+
+                    <div class="st-header-actions">
+                        <button id="stClose"
+                            type="button"
+                            aria-label="Close Settings">✕</button>
+                    </div>
+                </header>
+
+                <div class="st-layout">
+                    <nav class="st-sidebar"
+                        aria-label="Settings categories">
+
+                        ${categories.map(([id, icon, name]) => `
+                            <button type="button"
+                                data-category="${id}"
+                                class="${id === activeCategory ? "active" : ""}">
+                                <span>${icon}</span>${name}
+                            </button>
+                        `).join("")}
+
+                    </nav>
+
+                    <main class="st-content">
+                        <div id="stCategoryContent"></div>
+
+                        <div class="st-footer">
+                            <span id="stSaveStatus">
+                                Preferences saved locally
+                            </span>
+
+                            <button class="st-secondary-btn"
+                                id="stDone"
+                                type="button">
+                                Done
+                            </button>
+                        </div>
+                    </main>
+                </div>
+            </section>
+        `;
+
+        document.body.appendChild(overlay);
+
+        openButton.addEventListener("click", openSettings);
+
+        overlay.querySelector("#stClose")
+            .addEventListener("click", closeSettings);
+
+        overlay.querySelector("#stDone")
+            .addEventListener("click", closeSettings);
+
+        overlay.addEventListener("click", event => {
+            if (event.target === overlay) closeSettings();
+        });
+
+        overlay.addEventListener("click", handleAction);
+        overlay.addEventListener("change", handleChange);
+        overlay.addEventListener("input", handleRange);
+
+        overlay.querySelectorAll("[data-category]")
+            .forEach(button => {
+                button.addEventListener("click", () => {
+                    activeCategory = button.dataset.category;
+                    render();
+                });
+            });
+
+        render();
+    }
+
+   function render() {
+    const overlay =
+        document.getElementById("aethraSettingsOverlay");
+
+    if (!overlay) return;
+
+    overlay.querySelectorAll("[data-category]")
+        .forEach(button => {
+            button.classList.toggle(
+                "active",
+                button.dataset.category === activeCategory
+            );
+        });
+
+    overlay.querySelector("#stCategoryContent").innerHTML =
+        renderCategory(activeCategory);
+
+    if (activeCategory === "voice") {
+        populateVoices();
+
+        const testButton = document.getElementById("stTestVoice");
+
+        if (testButton) {
+            testButton.type = "button";
+
+            testButton.addEventListener("click", event => {
+                event.preventDefault();
+                event.stopPropagation();
+                testVoice();
+            });
+        }
+    }
+}
+    function handleChange(event) {
+        const target = event.target;
+        const key = target.dataset.setting;
+
+        if (!key) return;
+
+        if (target.type === "checkbox") {
+            settings[key] = target.checked;
+        } else if (target.type === "range") {
+            settings[key] = Number(target.value);
+        } else {
+            settings[key] = target.value;
+        }
+
+        if (
+            key === "theme" ||
+            key === "darkMode" ||
+            key === "glassEffects" ||
+            key === "transparency" ||
+            key === "glowIntensity" ||
+            key === "chatMode" ||
+            key === "personality"
+        ) {
+            applyTheme();
+        }
+
+        if (key === "assistantName") {
+            applyAssistantName();
+        }
+
+        if (key === "language") {
+            applyLanguage();
+        }
+
+        if (key.startsWith("voice")) {
+            applyVoiceSettings();
+        }
+
+        saveSettings();
+        updateSaveStatus();
+    }
+
+    function handleRange(event) {
+        const target = event.target;
+
+        if (target.type !== "range") return;
+
+        const output =
+            target.parentElement.querySelector("output");
+
+        if (!output) return;
+
+        const suffix =
+            target.dataset.setting === "transparency" ||
+            target.dataset.setting === "glowIntensity"
+                ? "%"
+                : "";
+
+        output.textContent = target.value + suffix;
+    }
+
+    function handleAction(event) {
+        const themeButton =
+            event.target.closest("[data-theme-choice]");
+
+        if (themeButton) {
+            settings.theme = themeButton.dataset.themeChoice;
+
+            applyTheme();
+            saveSettings();
+            render();
+            updateSaveStatus();
+
+            return;
+        }
+
+        if (event.target.closest("#stTestVoice")) {
+            testVoice();
+            return;
+        }
+
+        if (event.target.closest("#stExport")) {
+            exportSettings();
+            return;
+        }
+
+        if (event.target.closest("#stReset")) {
+            if (!confirm("Reset AETHRA settings to defaults?")) return;
+
+            settings = { ...defaults };
+
+            saveSettings();
+            applyAllSettings();
+            render();
+            updateSaveStatus("Settings reset.");
+
+            return;
+        }
+    }
+
+    /* -----------------------------------------------------
+       VOICE SELECTION — FIXED
+    ----------------------------------------------------- */
+
+    function getSelectedVoice(language = "en-US") {
+        if (!("speechSynthesis" in window)) return null;
+
+        const voices = speechSynthesis.getVoices();
+
+        if (!voices.length) return null;
+
+        // First preference: the voice explicitly selected by the user.
+        if (settings.voiceName) {
+            const selected = voices.find(
+                voice => voice.name === settings.voiceName
+            );
+
+            if (selected) return selected;
+        }
+
+        // Second preference: a voice matching the requested language.
+        const requestedLanguage = String(language || "en-US")
+            .toLowerCase();
+
+        const languagePrefix = requestedLanguage.split("-")[0];
+
+        return (
+            voices.find(voice =>
+                voice.lang.toLowerCase() === requestedLanguage
+            ) ||
+            voices.find(voice =>
+                voice.lang.toLowerCase().startsWith(languagePrefix)
+            ) ||
+            null
+        );
+    }
+
+    function populateVoices() {
+        const selectElement =
+            document.getElementById("stVoiceSelect");
+
+        if (!selectElement ||
+            !("speechSynthesis" in window)) return;
+
+        const voices = speechSynthesis.getVoices();
+        const previousValue = settings.voiceName;
+
+        selectElement.innerHTML =
+            '<option value="">Browser default</option>';
+
+        voices.forEach(voice => {
+            const option = document.createElement("option");
+
+            option.value = voice.name;
+            option.textContent = `${voice.name} (${voice.lang})`;
+
+            selectElement.appendChild(option);
+        });
+
+        selectElement.value = previousValue;
+
+        selectElement.onchange = () => {
+            settings.voiceName = selectElement.value;
+
+            saveSettings();
+            applyVoiceSettings();
+            updateSaveStatus();
+        };
+    }
+
+    function applyVoiceSettings() {
+        window.dispatchEvent(
+            new CustomEvent("aethra:voice-settings-change", {
+                detail: {
+                    voiceName: settings.voiceName,
+                    rate: settings.voiceRate,
+                    pitch: settings.voicePitch,
+                    volume: settings.voiceVolume
+                }
+            })
+        );
+    }
+
+    function speakSettingsTest() {
+    if (!("speechSynthesis" in window)) {
+        alert("Speech output is not supported by this browser.");
+        return;
+    }
+
+    const synth = window.speechSynthesis;
+
+    const language = settings.language || "en-US";
+    const isUrdu = language.toLowerCase().startsWith("ur");
+
+    const utterance = new SpeechSynthesisUtterance(
+        isUrdu
+            ? "السلام علیکم، میں ایتھرا ہوں۔"
+            : "Hello, My Lord. This is AETHRA voice settings."
+    );
+
+    const voice = getSelectedVoice(language);
+
+    if (voice) {
+        utterance.voice = voice;
+    }
+
+    utterance.lang = isUrdu ? "ur-PK" : "en-US";
+    utterance.rate = settings.voiceRate;
+    utterance.pitch = settings.voicePitch;
+    utterance.volume = settings.voiceVolume;
+
+    utterance.onstart = () => {
+        console.log("AETHRA TEST VOICE: Started");
+        updateSaveStatus("Voice test playing...");
+    };
+
+    utterance.onend = () => {
+        console.log("AETHRA TEST VOICE: Finished");
+        updateSaveStatus("Voice test completed.");
+    };
+
+    utterance.onerror = event => {
+        console.error("AETHRA TEST VOICE ERROR:", event.error);
+        updateSaveStatus("Voice error: " + event.error);
+    };
+
+    synth.cancel();
+    synth.resume();
+
+    setTimeout(() => {
+        synth.speak(utterance);
+    }, 150);
+}
+    function testVoice() {
+        speakSettingsTest();
+    }
+
+    function exportSettings() {
+        const blob = new Blob(
+            [JSON.stringify(settings, null, 2)],
+            { type: "application/json" }
+        );
+
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+
+        link.href = url;
+        link.download = "aethra-settings.json";
+
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    function updateSaveStatus(message = "Preferences saved locally") {
+        const status = document.getElementById("stSaveStatus");
+
+        if (status) status.textContent = message;
+    }
+
+    function openSettings() {
+        const overlay =
+            document.getElementById("aethraSettingsOverlay");
+
+        if (!overlay) return;
+
+        overlay.hidden = false;
+        document.body.classList.add("settings-open");
+
+        document.getElementById("stClose")?.focus();
+    }
+
+    function closeSettings() {
+        const overlay =
+            document.getElementById("aethraSettingsOverlay");
+
+        if (!overlay) return;
+
+        overlay.hidden = true;
+        document.body.classList.remove("settings-open");
+
+        document.getElementById("openAethraSettings")?.focus();
+    }
+
+    /* -----------------------------------------------------
+       SPEECH OUTPUT INTEGRATION
+    ----------------------------------------------------- */
+
+    function installSpeechIntegration() {
+        window.speakText = function (text) {
+            if (!("speechSynthesis" in window)) return;
+
+            const content = String(text ?? "").trim();
+            if (!content) return;
+
+            speechSynthesis.cancel();
+
+            const containsUrdu = /[\u0600-\u06FF]/.test(content);
+            const language = containsUrdu ? "ur-PK" : "en-US";
+
+            const utterance =
+                new SpeechSynthesisUtterance(content);
+
+            const voice = getSelectedVoice(language);
+
+            if (voice) utterance.voice = voice;
+
+            utterance.lang = language;
+            utterance.rate = settings.voiceRate;
+            utterance.pitch = settings.voicePitch;
+            utterance.volume = settings.voiceVolume;
+
+            speechSynthesis.speak(utterance);
+        };
+    }
+
+    /* -----------------------------------------------------
+       KEYBOARD SHORTCUTS
+    ----------------------------------------------------- */
+
+    document.addEventListener("keydown", event => {
+        if (event.key === "Escape") {
+            closeSettings();
+        }
+
+        if (
+            settings.shortcuts &&
+            event.ctrlKey &&
+            event.key === ","
+        ) {
+            event.preventDefault();
+            openSettings();
+        }
+    });
+
+    /* F8 — Recents */
+    document.addEventListener("keydown", event => {
+        if (event.key !== "F8" || event.repeat) return;
+
+        event.preventDefault();
+        document.getElementById("menuBtn")?.click();
+    });
+
+    /* F10 — Dimension Hub */
+    document.addEventListener("keydown", event => {
+        if (event.key !== "F10" || event.repeat) return;
+
+        event.preventDefault();
+        document.getElementById("moreBtn")?.click();
+    });
+
+    /* Escape — Close Recents */
+    document.addEventListener("keydown", event => {
+        if (event.key !== "Escape") return;
+
+        const panel = document.getElementById("recentsPanel");
+        const button = document.getElementById("menuBtn");
+
+        if (!panel || !button) return;
+
+        const isOpen =
+            panel.getAttribute("aria-hidden") === "false" ||
+            panel.classList.contains("open") ||
+            panel.classList.contains("active");
+
+        if (isOpen) button.click();
+    });
+
+    /* -----------------------------------------------------
+       INITIALIZATION
+    ----------------------------------------------------- */
+
+    function init() {
+        loadCSS();
+        createInterface();
+
+        applyAllSettings();
+        installSpeechIntegration();
+
+        if ("speechSynthesis" in window) {
+            speechSynthesis.addEventListener(
+                "voiceschanged",
+                populateVoices
+            );
+
+            // Some browsers populate voices after initial loading.
+            populateVoices();
+        }
+
+        console.log("AETHRA Settings System V2.1 initialized.");
+    }
+
+    window.AethraSettings = {
+        open: openSettings,
+        close: closeSettings,
+        get: () => ({ ...settings }),
+        save: saveSettings,
+        apply: applyAllSettings,
+        reset: () => {
+            settings = { ...defaults };
+            saveSettings();
+            applyAllSettings();
+            render();
+        }
+    };
+
+    if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", init, {
+            once: true
+        });
+    } else {
+        init();
+    }
+
+})();

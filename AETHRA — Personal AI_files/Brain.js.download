@@ -1,0 +1,1745 @@
+
+/* =========================================================
+   AETHRA BRAIN SYSTEM
+   Consolidated Version 9.0
+   English Responses | Context | Knowledge | Personal Memory
+   Calculator | Conversions | Translator | Vocabulary
+========================================================= */
+
+"use strict";
+
+/* =========================================================
+   1. TEXT NORMALIZATION & LANGUAGE
+========================================================= */
+
+function normalizeAethraText(value) {
+    return String(value ?? "")
+        .normalize("NFC")
+        .toLowerCase()
+        .replace(/[يى]/g, "ی")
+        .replace(/ك/g, "ک")
+        .replace(/[ۀة]/g, "ہ")
+        .replace(/[\u064B-\u065F\u0670\u0640]/g, "")
+        .replace(/[؟?!.,،؛:()[\]{}"'`~@#$%^&*_+=<>/\\|-]/g, " ")
+        .replace(/\s+/g, " ")
+        .trim();
+}
+
+function containsUrduScript(value) {
+    return /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]/.test(
+        String(value ?? "")
+    );
+}
+
+const AETHRA_ROMAN_URDU_WORDS = new Set([
+    "aap", "ap", "tum", "mujhe", "mujh", "kya", "kia",
+    "kaun", "kon", "kaise", "kaisi", "kyun", "kahan",
+    "kab", "batao", "btao", "shukriya", "meherbani",
+    "hain", "hoon", "nahin", "nahi", "raha", "rahi",
+    "sakti", "sakte", "karti", "karna", "karo",
+    "chahiye", "matlab", "zara", "acha", "theek",
+    "madad", "bohat", "bahut", "allah", "khuda", "hafiz"
+]);
+
+function normalizeAethraRomanUrdu(value) {
+    let text = normalizeAethraText(value);
+
+    const replacements = [
+        [/\b(ap|app)\b/g, "aap"],
+        [/\b(kaisay|kese|kesy)\b/g, "kaise"],
+        [/\b(kiya|kia)\b/g, "kya"],
+        [/\b(kon)\b/g, "kaun"],
+        [/\b(nahin|nahee|ni)\b/g, "nahi"],
+        [/\b(hu|hun)\b/g, "hoon"],
+        [/\b(h|hy)\b/g, "hai"],
+        [/\b(hen|han)\b/g, "hain"],
+        [/\b(btao|btaye|bataiye)\b/g, "batao"],
+        [/\b(mjhe|mujhy)\b/g, "mujhe"],
+        [/\b(nam)\b/g, "naam"],
+        [/\b(achha)\b/g, "acha"],
+        [/\b(thk|thik)\b/g, "theek"],
+        [/\b(buhat|bohot)\b/g, "bohat"],
+        [/\b(kr|kro)\b/g, "karo"]
+    ];
+
+    for (const [pattern, replacement] of replacements) {
+        text = text.replace(pattern, replacement);
+    }
+
+    return text.replace(/\s+/g, " ").trim();
+}
+
+function detectAethraLanguage(input) {
+    const text = String(input ?? "");
+
+    if (containsUrduScript(text)) return "ur-PK";
+
+    const normalized = normalizeAethraRomanUrdu(text);
+    const words = normalized.split(" ").filter(Boolean);
+
+    if (!words.length) return "en-US";
+
+    const phraseSignals = [
+        /\b(aap|tum)\b.*\b(kaun|kya|kaise|kaisi|hain|ho)\b/,
+        /\b(kya|kaise|kaisi)\b.*\b(aap|tum|hai|hain|ho)\b/,
+        /\b(mujhe|mujh)\b.*\b(batao|madad|chahiye)\b/,
+        /\b(bohat|bahut)\s+shukriya\b/,
+        /\b(allah|khuda)\s+hafiz\b/,
+        /\b(aap|tum)\b.*\b(naam)\b/
+    ];
+
+    if (phraseSignals.some(pattern => pattern.test(normalized))) {
+        return "ur-PK";
+    }
+
+    const matches = words.filter(word =>
+        AETHRA_ROMAN_URDU_WORDS.has(word)
+    ).length;
+
+    return matches >= 2 || (matches === 1 && words.length <= 3)
+        ? "ur-PK"
+        : "en-US";
+}
+
+function createAethraResponse(text, language = "en-US", answered = true) {
+    return {
+        answered,
+        text: String(text ?? ""),
+        language: "en-US"
+    };
+}
+
+/* =========================================================
+   2. QUESTION MATCHING
+========================================================= */
+
+const AETHRA_STOP_WORDS = new Set([
+    "what", "is", "the", "a", "an", "do", "does", "did",
+    "can", "could", "would", "will", "please", "tell", "me",
+    "about", "explain", "give", "show", "you", "are", "i",
+    "to", "of", "for", "in", "on", "and", "how", "who",
+    "your", "my", "kindly", "hai", "hain", "ho"
+]);
+
+function getAethraKeywords(value) {
+    return normalizeAethraRomanUrdu(value)
+        .split(" ")
+        .filter(word =>
+            word.length > 1 && !AETHRA_STOP_WORDS.has(word)
+        );
+}
+
+function matchesAethraQuestion(text, question) {
+    const input = normalizeAethraRomanUrdu(text);
+    const target = normalizeAethraRomanUrdu(question);
+
+    if (!input || !target) return false;
+    if (input === target) return true;
+
+    if ((" " + input + " ").includes(" " + target + " ")) {
+        return true;
+    }
+
+    const inputWords = input.split(" ");
+    const targetWords = target.split(" ");
+
+    if (targetWords.length === 1) {
+        return inputWords.includes(targetWords[0]);
+    }
+
+    const significant = targetWords.filter(word =>
+        word.length > 1 && !AETHRA_STOP_WORDS.has(word)
+    );
+
+    if (!significant.length) return false;
+
+    const matched = significant.filter(word =>
+        inputWords.includes(word)
+    ).length;
+
+    return (
+        matched >= Math.min(2, significant.length) &&
+        matched / significant.length >= 0.8
+    );
+}
+
+function findAethraAnswer(input, responseList) {
+    if (!Array.isArray(responseList)) return null;
+
+    let bestAnswer = null;
+    let bestScore = 0;
+
+    const normalizedInput = normalizeAethraRomanUrdu(input);
+
+    for (const item of responseList) {
+        if (!item || !Array.isArray(item.questions)) continue;
+
+        for (const question of item.questions) {
+            const normalizedQuestion =
+                normalizeAethraRomanUrdu(question);
+
+            if (!matchesAethraQuestion(
+                normalizedInput,
+                normalizedQuestion
+            )) continue;
+
+            const exact = normalizedInput === normalizedQuestion;
+            const contained = (
+                " " + normalizedInput + " "
+            ).includes(" " + normalizedQuestion + " ");
+
+            const score =
+                (exact ? 10000 : 0) +
+                (contained ? 3000 : 0) +
+                getAethraKeywords(normalizedQuestion).length * 100 +
+                normalizedQuestion.length;
+
+            if (score > bestScore) {
+                bestScore = score;
+                bestAnswer = item.answer;
+            }
+        }
+    }
+
+    return bestAnswer;
+}
+
+/* =========================================================
+   3. DATE AND TIME
+========================================================= */
+
+function getAethraTime() {
+    return new Intl.DateTimeFormat("en-US", {
+        hour: "numeric",
+        minute: "2-digit",
+        hour12: true
+    }).format(new Date());
+}
+
+function getAethraDate() {
+    return new Intl.DateTimeFormat("en-US", {
+        weekday: "long",
+        year: "numeric",
+        month: "long",
+        day: "numeric"
+    }).format(new Date());
+}
+
+/* =========================================================
+   4. CALCULATOR
+========================================================= */
+
+function calculateAethraMath(input) {
+    let text = String(input ?? "")
+        .toLowerCase()
+        .replace(/,/g, "")
+        .trim();
+
+    text = text.replace(
+        /^(what is|what's|calculate|compute|work out|solve)\s+/,
+        ""
+    );
+
+    function parseNumber(value) {
+        const trimmed = value.trim();
+        const numeric = Number(trimmed);
+
+        if (trimmed !== "" && Number.isFinite(numeric)) {
+            return numeric;
+        }
+
+        const units = {
+            zero: 0, one: 1, two: 2, three: 3, four: 4,
+            five: 5, six: 6, seven: 7, eight: 8, nine: 9,
+            ten: 10, eleven: 11, twelve: 12, thirteen: 13,
+            fourteen: 14, fifteen: 15, sixteen: 16,
+            seventeen: 17, eighteen: 18, nineteen: 19,
+            twenty: 20, thirty: 30, forty: 40, fifty: 50,
+            sixty: 60, seventy: 70, eighty: 80, ninety: 90
+        };
+
+        let total = 0;
+        let current = 0;
+        let valid = false;
+
+        for (const word of trimmed.split(/\s+/)) {
+            if (word === "and") continue;
+
+            if (Object.prototype.hasOwnProperty.call(units, word)) {
+                current += units[word];
+                valid = true;
+            } else if (word === "hundred") {
+                current = (current || 1) * 100;
+                valid = true;
+            } else if (word === "thousand") {
+                total += (current || 1) * 1000;
+                current = 0;
+                valid = true;
+            } else {
+                return null;
+            }
+        }
+
+        return valid ? total + current : null;
+    }
+
+    const percentage = text.match(
+        /^(.+?)\s*(?:%|percent|percentage)\s*of\s*(.+?)\s*[?.!]*$/
+    );
+
+    if (percentage) {
+        const p = parseNumber(percentage[1]);
+        const amount = parseNumber(percentage[2]);
+
+        if (p !== null && amount !== null) {
+            const result = p / 100 * amount;
+            return Number.isFinite(result) ? result : null;
+        }
+    }
+
+    const expression = text.match(
+        /^(.+?)\s*(\+|-|\*|\/|plus|add|minus|subtract|times|multiplied by|divided by|divide|multiply)\s*(.+?)\s*[?.!]*$/
+    );
+
+    if (!expression) return null;
+
+    const first = parseNumber(expression[1]);
+    const second = parseNumber(expression[3]);
+
+    if (first === null || second === null) return null;
+
+    const operator = expression[2];
+
+    if (
+        ["/", "divide", "divided by"].includes(operator) &&
+        second === 0
+    ) {
+        return "DIVISION_BY_ZERO";
+    }
+
+    let result;
+
+    switch (operator) {
+        case "+":
+        case "plus":
+        case "add":
+            result = first + second;
+            break;
+        case "-":
+        case "minus":
+        case "subtract":
+            result = first - second;
+            break;
+        case "*":
+        case "times":
+        case "multiply":
+        case "multiplied by":
+            result = first * second;
+            break;
+        case "/":
+        case "divide":
+        case "divided by":
+            result = first / second;
+            break;
+        default:
+            return null;
+    }
+
+    return Number.isFinite(result) ? result : null;
+}
+
+/* =========================================================
+   5. UNIT CONVERSION
+========================================================= */
+
+function convertAethraUnits(input) {
+    const text = String(input ?? "").toLowerCase().trim();
+
+    const match = text.match(
+        /^(?:convert\s+)?(-?\d+(?:\.\d+)?)\s*(?:from\s+)?([a-z]+)\s+(?:to|into|in)\s+([a-z]+)\s*[?.!]*$/
+    );
+
+    if (!match) return null;
+
+    const value = Number(match[1]);
+    const from = match[2];
+    const to = match[3];
+
+    if (!Number.isFinite(value)) return null;
+
+    const units = {
+        length: {
+            mm: 0.001, millimeter: 0.001, millimeters: 0.001,
+            cm: 0.01, centimeter: 0.01, centimeters: 0.01,
+            m: 1, meter: 1, meters: 1,
+            km: 1000, kilometer: 1000, kilometers: 1000,
+            inch: 0.0254, inches: 0.0254,
+            ft: 0.3048, foot: 0.3048, feet: 0.3048,
+            yard: 0.9144, yards: 0.9144,
+            mile: 1609.344, miles: 1609.344
+        },
+        mass: {
+            mg: 0.001, milligram: 0.001, milligrams: 0.001,
+            g: 1, gram: 1, grams: 1,
+            kg: 1000, kilogram: 1000, kilograms: 1000,
+            tonne: 1000000, tonnes: 1000000,
+            ton: 1000000, tons: 1000000,
+            lb: 453.59237, lbs: 453.59237,
+            pound: 453.59237, pounds: 453.59237,
+            oz: 28.349523125, ounce: 28.349523125,
+            ounces: 28.349523125
+        },
+        volume: {
+            ml: 1, milliliter: 1, milliliters: 1,
+            l: 1000, liter: 1000, liters: 1000,
+            litre: 1000, litres: 1000,
+            cup: 236.5882365, cups: 236.5882365,
+            pint: 473.176473, pints: 473.176473,
+            gallon: 3785.411784, gallons: 3785.411784
+        }
+    };
+
+    const temperatures = [
+        "c", "celsius", "f", "fahrenheit", "k", "kelvin"
+    ];
+
+    if (temperatures.includes(from) && temperatures.includes(to)) {
+        let celsius;
+
+        if (["c", "celsius"].includes(from)) celsius = value;
+        else if (["f", "fahrenheit"].includes(from)) {
+            celsius = (value - 32) * 5 / 9;
+        } else {
+            celsius = value - 273.15;
+        }
+
+        let result;
+
+        if (["c", "celsius"].includes(to)) result = celsius;
+        else if (["f", "fahrenheit"].includes(to)) {
+            result = celsius * 9 / 5 + 32;
+        } else {
+            result = celsius + 273.15;
+        }
+
+        return Number.isFinite(result)
+            ? { value: Number(result.toFixed(4)), from, to }
+            : null;
+    }
+
+    for (const category of Object.values(units)) {
+        if (
+            Object.prototype.hasOwnProperty.call(category, from) &&
+            Object.prototype.hasOwnProperty.call(category, to)
+        ) {
+            const result = value * category[from] / category[to];
+
+            return Number.isFinite(result)
+                ? { value: Number(result.toFixed(6)), from, to }
+                : null;
+        }
+    }
+
+    return null;
+}
+
+/* =========================================================
+   6. TEXT UTILITIES
+========================================================= */
+
+function processAethraTextUtility(input) {
+    const text = String(input ?? "").trim();
+    let match;
+
+    match = text.match(
+        /^(?:count\s+words\s+in|word\s+count\s+of)\s+(.+)$/i
+    );
+
+    if (match) {
+        const content = match[1].trim();
+        return {
+            type: "words",
+            result: content ? content.split(/\s+/).length : 0
+        };
+    }
+
+    match = text.match(
+        /^(?:count\s+characters\s+in|character\s+count\s+of)\s+(.+)$/i
+    );
+
+    if (match) {
+        return { type: "characters", result: match[1].length };
+    }
+
+    match = text.match(
+        /^(?:uppercase|convert\s+to\s+uppercase)\s+(.+)$/i
+    );
+
+    if (match) {
+        return { type: "uppercase", result: match[1].toUpperCase() };
+    }
+
+    match = text.match(
+        /^(?:lowercase|convert\s+to\s+lowercase)\s+(.+)$/i
+    );
+
+    if (match) {
+        return { type: "lowercase", result: match[1].toLowerCase() };
+    }
+
+    return null;
+}
+
+/* =========================================================
+   7. CONVERSATION CONTEXT
+========================================================= */
+
+const AETHRA_RECENT_CONTEXT = [];
+const AETHRA_CONTEXT_LIMIT = 8;
+
+function rememberAethraTurn(role, text) {
+    const cleanText = String(text ?? "").trim();
+    if (!cleanText) return;
+
+    AETHRA_RECENT_CONTEXT.push({
+        role: role === "assistant" ? "assistant" : "user",
+        text: cleanText,
+        time: Date.now()
+    });
+
+    while (AETHRA_RECENT_CONTEXT.length > AETHRA_CONTEXT_LIMIT) {
+        AETHRA_RECENT_CONTEXT.shift();
+    }
+}
+
+function clearAethraContext() {
+    AETHRA_RECENT_CONTEXT.length = 0;
+}
+
+function loadAethraConversationContext(messages) {
+    clearAethraContext();
+
+    if (!Array.isArray(messages)) return;
+
+    messages.slice(-AETHRA_CONTEXT_LIMIT).forEach(message => {
+        if (!message || typeof message.text !== "string") return;
+
+        let text = message.text.trim();
+        const sender = String(message.sender || "").toLowerCase();
+
+        if (sender === "user" || /^you:\s*/i.test(text)) {
+            text = text.replace(/^you:\s*/i, "");
+            rememberAethraTurn("user", text);
+        } else {
+            text = text.replace(/^aethra:\s*/i, "");
+            rememberAethraTurn("assistant", text);
+        }
+    });
+}
+
+function getAethraRecentContext() {
+    return AETHRA_RECENT_CONTEXT.map(item => ({ ...item }));
+}
+
+function getAethraConversationTopic() {
+    const messages = AETHRA_RECENT_CONTEXT
+        .filter(item => item.role === "user")
+        .slice()
+        .reverse();
+
+    const patterns = [
+        /^(?:who|what|where|when|why|how)\s+(?:is|was|are|were|does|did)\s+(.+?)[?.!]*$/i,
+        /^(?:tell me about|explain|describe|what about)\s+(.+?)[?.!]*$/i,
+        /^(.+?)\s+(?:what is it|who is it)[?.!]*$/i
+    ];
+
+    for (const message of messages) {
+        for (const pattern of patterns) {
+            const match = message.text.trim().match(pattern);
+            if (!match) continue;
+
+            const candidate = match[1].trim();
+
+            if (
+                !candidate ||
+                candidate.length < 2 ||
+                /\b(he|she|it|they|him|her|them|his|their|this|that)\b/i.test(candidate)
+            ) continue;
+
+            return candidate;
+        }
+    }
+
+    return null;
+}
+
+function resolveAethraContextInput(input) {
+    const original = String(input ?? "").trim();
+    if (!original) return original;
+
+    const topic = getAethraConversationTopic();
+    if (!topic) return original;
+
+    const hasReference =
+        /\b(he|she|it|they|him|her|them|his|their|its|this|that|these|those)\b/i.test(original);
+
+    const continuation =
+        /^(?:and|also|what about|how about|tell me more|more about)\b/i.test(original);
+
+    if (!hasReference && !continuation) return original;
+
+    // Avoid replacing pronouns when the reference is ambiguous.
+    if (/\b(he|she|they|him|her|them|his|their)\b/i.test(original)) {
+        return original.replace(
+            /\b(he|she|it|they|this|that|these|those)\b/gi,
+            topic
+        );
+    }
+
+    if (continuation) return topic + " " + original;
+
+    return original.replace(/\b(it|this|that|these|those)\b/gi, topic);
+}
+
+/* =========================================================
+   8. FAQ DATABASE
+========================================================= */
+
+const AETHRA_ENGLISH_RESPONSES = [
+    {
+        questions: ["hello", "hi", "hey", "hello aethra", "hey aethra"],
+        answer: "Hello, My Lord. I'm here and ready to assist you."
+    },
+    {
+        questions: ["what is your name", "your name", "who are you", "tell me your name"],
+        answer: "I am AETHRA, your personal AI assistant."
+    },
+    {
+        questions: ["how are you", "how are you doing"],
+        answer: "I'm functioning properly, My Lord. How can I help you?"
+    },
+    {
+        questions: ["who created you", "who is your creator", "who made you"],
+        answer: "I was created by Lord Zonark Aether."
+    },
+    {
+        questions: ["what can you do", "your abilities", "what are your abilities"],
+        answer: "I can assist with questions, calculations, organization, ideas, learning, and everyday tasks. My abilities depend on the features connected to my application."
+    },
+    {
+        questions: ["are you an ai", "are you artificial intelligence"],
+        answer: "Yes. I am an AI assistant designed to understand your requests and help you with useful responses."
+    },
+    {
+        questions: ["do you have feelings", "are you emotional"],
+        answer: "I don't experience feelings like a human, but I can communicate in a caring and thoughtful way."
+    },
+    {
+        questions: ["are you intelligent", "are you smart"],
+        answer: "I'm designed to understand information and reason through problems, but I can make mistakes."
+    },
+    {
+        questions: ["can you talk", "do you have a voice", "can you speak"],
+        answer: "My voice system supports speech output, depending on the voices available on your device."
+    },
+    {
+        questions: ["how do i use your microphone", "how to use microphone", "how do i talk to you"],
+        answer: "Use the microphone button to speak. You can also use the F9 shortcut on your computer."
+    },
+    {
+        questions: ["do you understand urdu", "can you speak urdu", "do you know urdu"],
+        answer: "I can understand many Urdu text messages. My responses are currently in English."
+    },
+    {
+        questions: ["where are you", "where do you live"],
+        answer: "I live inside your AETHRA application. I don't have a physical home or body."
+    },
+    {
+        questions: ["are you human", "are you a human"],
+        answer: "No. I'm an AI assistant, not a human being."
+    },
+    {
+        questions: ["thank you", "thanks", "thank you aethra"],
+        answer: "You're welcome, My Lord. I'm glad I could help."
+    },
+    {
+        questions: ["bye", "goodbye", "see you later"],
+        answer: "Goodbye, My Lord. I'll be ready when you need assistance again."
+    },
+    {
+        questions: ["what is the sun", "tell me about the sun"],
+        answer: "The Sun is the star at the center of our solar system. It provides light and energy to Earth."
+    },
+    {
+        questions: ["what is the moon", "tell me about the moon"],
+        answer: "The Moon is Earth's natural satellite. It orbits our planet and reflects sunlight."
+    },
+    {
+        questions: ["what is gravity", "explain gravity"],
+        answer: "Gravity is the attraction between objects with mass. Earth's gravity keeps us on the ground."
+    },
+    {
+        questions: ["what is water", "what is h2o"],
+        answer: "Water is a chemical compound made of two hydrogen atoms and one oxygen atom. Its formula is H2O."
+    },
+    {
+        questions: ["what is photosynthesis", "explain photosynthesis"],
+        answer: "Photosynthesis is the process plants use to convert light energy, water, and carbon dioxide into sugars and oxygen."
+    },
+    {
+        questions: ["what is earth", "tell me about earth"],
+        answer: "Earth is the third planet from the Sun and the only planet currently known to support life."
+    },
+    {
+        questions: ["what is the solar system", "explain the solar system"],
+        answer: "Our solar system consists of the Sun, eight planets, dwarf planets, moons, asteroids, comets, and other objects."
+    },
+    {
+        questions: ["what is electricity", "explain electricity"],
+        answer: "Electricity is associated with the presence and movement of electric charges. It powers many devices."
+    },
+    {
+        questions: ["what is an atom", "explain atoms"],
+        answer: "An atom is the basic unit of an element. It contains a nucleus surrounded by electrons."
+    },
+    {
+        questions: ["what is oxygen", "why is oxygen important"],
+        answer: "Oxygen is a chemical element needed by humans and many other living things for cellular respiration."
+    }
+];
+
+const AETHRA_URDU_RESPONSES = [
+    { questions: ["السلام علیکم", "سلام", "ہیلو", "ہائے"], answer: "Hello, My Lord. I'm here and ready to assist you." },
+    {
+        questions: [
+            "آپ کا نام کیا ہے",
+            "تمہارا نام کیا ہے",
+            "آپ کون ہیں",
+            "ایتھرا آپ کا نام کیا ہے",
+            "ایتھرا اپ کا نام کیا ہے",
+            "اسرا اپ کا نام کیا ہے",
+            "اسرا آپ کا نام کیا ہے",
+            "اثرا اپ کا نام کیا ہے"
+        ],
+        answer: "I am AETHRA, your personal AI assistant."
+    },
+    { questions: ["آپ کیسی ہیں", "کیا حال ہے", "آپ کا کیا حال ہے"], answer: "I'm functioning properly, My Lord. How can I help you?" },
+    { questions: ["آپ کو کس نے بنایا", "آپ کا خالق کون ہے", "آپ کو کس نے تخلیق کیا"], answer: "I was created by Lord Zonark Aether." },
+    { questions: ["آپ کیا کر سکتی ہیں", "آپ کے کام کیا ہیں"], answer: "I can assist with questions, calculations, organization, ideas, learning, and everyday tasks." },
+    { questions: ["کیا آپ اے آئی ہیں", "کیا آپ مصنوعی ذہانت ہیں"], answer: "Yes. I am an AI assistant designed to understand your requests and help you." },
+    { questions: ["کیا آپ کے جذبات ہیں", "کیا آپ محسوس کر سکتی ہیں"], answer: "I don't experience feelings like a human, but I can communicate in a caring and thoughtful way." },
+    { questions: ["کیا آپ ذہین ہیں", "کیا آپ سمجھدار ہیں"], answer: "I'm designed to understand information and reason through problems, but I can make mistakes." },
+    { questions: ["کیا آپ بول سکتی ہیں", "کیا آپ کی آواز ہے"], answer: "My voice system supports speech output, depending on the voices available on your device." },
+    { questions: ["کیا آپ اردو سمجھتی ہیں", "کیا آپ اردو بول سکتی ہیں"], answer: "I can understand many Urdu text messages. My responses are currently in English." },
+    { questions: ["آپ کہاں ہیں", "آپ کہاں رہتی ہیں"], answer: "I live inside your AETHRA application. I don't have a physical home or body." },
+    { questions: ["کیا آپ انسان ہیں"], answer: "No. I'm an AI assistant, not a human being." },
+    { questions: ["شکریہ", "بہت شکریہ", "آپ کا شکریہ"], answer: "You're welcome, My Lord. I'm glad I could help." },
+    { questions: ["خدا حافظ", "اللہ حافظ", "پھر ملیں گے"], answer: "Goodbye, My Lord. I'll be ready when you need assistance again." },
+    { questions: ["سورج کیا ہے", "سورج کے بارے میں بتائیں"], answer: "The Sun is the star at the center of our solar system. It provides light and energy to Earth." },
+    { questions: ["چاند کیا ہے", "چاند کے بارے میں بتائیں"], answer: "The Moon is Earth's natural satellite. It orbits our planet and reflects sunlight." },
+    { questions: ["کشش ثقل کیا ہے", "گریویٹی کیا ہے"], answer: "Gravity is the attraction between objects with mass. Earth's gravity keeps us on the ground." },
+    { questions: ["پانی کیا ہے", "ایچ ٹو او کیا ہے"], answer: "Water is a chemical compound made of two hydrogen atoms and one oxygen atom. Its formula is H2O." },
+    { questions: ["ضیائی تالیف کیا ہے", "فوٹوسنتھیسز کیا ہے"], answer: "Photosynthesis is the process plants use to convert light energy, water, and carbon dioxide into sugars and oxygen." },
+    { questions: ["زمین کیا ہے", "زمین کے بارے میں بتائیں"], answer: "Earth is the third planet from the Sun and the only planet currently known to support life." },
+    { questions: ["نظام شمسی کیا ہے"], answer: "Our solar system consists of the Sun, eight planets, dwarf planets, moons, asteroids, comets, and other objects." },
+    { questions: ["بجلی کیا ہے", "الیکٹریسٹی کیا ہے"], answer: "Electricity is associated with the presence and movement of electric charges. It powers many devices." },
+    { questions: ["ایٹم کیا ہے", "ایٹم کے بارے میں بتائیں"], answer: "An atom is the basic unit of an element. It contains a nucleus surrounded by electrons." },
+    { questions: ["آکسیجن کیا ہے"], answer: "Oxygen is a chemical element needed by humans and many other living things for cellular respiration." }
+];
+
+const AETHRA_ROMAN_URDU_RESPONSES = [
+    {
+        questions: ["tum kaun ho", "tum kon ho", "aap kaun hain", "aap kon hain", "ap kon ho"],
+        answer: "I am AETHRA, your personal AI assistant."
+    },
+    {
+        questions: ["ap ka naam kya hai", "aap ka naam kya hai", "tumhara naam kya hai", "tumhara nam kya hai"],
+        answer: "I am AETHRA, your personal AI assistant."
+    },
+    {
+        questions: ["ap kaisi hain", "aap kaisi hain", "tum kaisi ho", "tum kaise ho", "kya haal hai", "kaise ho", "kaisi ho"],
+        answer: "I'm functioning properly, My Lord. How can I help you?"
+    },
+    {
+        questions: ["ap ko kis ne banaya", "aap ko kis ne banaya", "tumhe kisne banaya"],
+        answer: "I was created by Lord Zonark Aether."
+    },
+    {
+        questions: ["ap kya kar sakti hain", "aap kya kar sakti hain", "tum kya kar sakti ho"],
+        answer: "I can assist with questions, calculations, planning, learning and everyday tasks."
+    },
+    {
+        questions: ["kya ap urdu samajhti hain", "kya aap urdu samajhti hain"],
+        answer: "I can understand many Urdu text messages. My responses are currently in English."
+    },
+    {
+        questions: ["shukriya", "bohat shukriya"],
+        answer: "You're welcome, My Lord."
+    },
+    {
+        questions: ["allah hafiz", "khuda hafiz"],
+        answer: "Goodbye, My Lord. I'll be ready when you need assistance again."
+    }
+];
+
+/* =========================================================
+   9. KNOWLEDGE LIBRARY
+========================================================= */
+
+let AETHRA_KNOWLEDGE_CACHE = [];
+let AETHRA_KNOWLEDGE_LOADED = false;
+
+async function refreshAethraKnowledge() {
+    try {
+        if (
+            typeof AethraStorage === "undefined" ||
+            typeof AethraStorage.getKnowledge !== "function"
+        ) {
+            AETHRA_KNOWLEDGE_LOADED = false;
+            return { success: false, count: 0 };
+        }
+
+        if (typeof AethraStorage.init === "function") {
+            const initialized = await AethraStorage.init();
+
+            if (!initialized || initialized.success === false) {
+                AETHRA_KNOWLEDGE_LOADED = false;
+                return { success: false, count: 0 };
+            }
+        }
+
+        const entries = await AethraStorage.getKnowledge();
+
+        AETHRA_KNOWLEDGE_CACHE = Array.isArray(entries)
+            ? entries.filter(entry =>
+                entry &&
+                typeof entry.title === "string" &&
+                typeof entry.content === "string"
+            )
+            : [];
+
+        AETHRA_KNOWLEDGE_LOADED = true;
+
+        return {
+            success: true,
+            count: AETHRA_KNOWLEDGE_CACHE.length
+        };
+    } catch (error) {
+        console.error("AETHRA knowledge loading failed:", error);
+        AETHRA_KNOWLEDGE_LOADED = false;
+        return { success: false, count: 0 };
+    }
+}
+
+function searchAethraKnowledge(input) {
+    if (!AETHRA_KNOWLEDGE_LOADED) return null;
+
+    const queryWords = getAethraKeywords(input);
+    if (!queryWords.length) return null;
+
+    let bestEntry = null;
+    let bestScore = 0;
+
+    for (const entry of AETHRA_KNOWLEDGE_CACHE) {
+        const searchable = normalizeAethraRomanUrdu([
+            entry.title,
+            entry.category,
+            Array.isArray(entry.tags) ? entry.tags.join(" ") : "",
+            entry.content
+        ].join(" "));
+
+        const entryWords = new Set(searchable.split(" "));
+        const matched = queryWords.filter(word =>
+            entryWords.has(word)
+        ).length;
+
+        const coverage = matched / queryWords.length;
+        const score = matched;
+
+        if (
+            matched >= (queryWords.length === 1 ? 1 : 2) &&
+            coverage >= 0.5 &&
+            score > bestScore
+        ) {
+            bestScore = score;
+            bestEntry = entry;
+        }
+    }
+
+    if (!bestEntry) return null;
+
+    return {
+        title: bestEntry.title,
+        content: String(bestEntry.content).slice(0, 1200)
+    };
+}
+
+async function searchAethraKnowledgeLibrary(query) {
+    if (
+        typeof AethraKnowledge === "undefined" ||
+        typeof AethraKnowledge.searchAll !== "function"
+    ) {
+        return null;
+    }
+
+    try {
+        const contextualQuery = resolveAethraContextInput(query);
+        const results = await AethraKnowledge.searchAll(contextualQuery);
+
+        const candidates = Array.isArray(results)
+            ? results
+            : Array.isArray(results?.results)
+                ? results.results
+                : Array.isArray(results?.items)
+                    ? results.items
+                    : results
+                        ? [results]
+                        : [];
+
+        const queryWords = getAethraKeywords(contextualQuery);
+
+        const ranked = candidates.map((candidate, index) => {
+            const entry = candidate?.entry || candidate?.item || candidate;
+
+            if (!entry || typeof entry !== "object") {
+                return { entry: null, index, score: 0 };
+            }
+
+            const title = String(entry.title || entry.name || "");
+            const content = String(entry.content || entry.answer || "");
+
+            const titleWords = new Set(
+                getAethraKeywords(title + " " + (entry.category || ""))
+            );
+
+            const contentWords = new Set(
+                getAethraKeywords(content)
+            );
+
+            let matched = 0;
+            let titleMatched = 0;
+
+            for (const word of queryWords) {
+                if (titleWords.has(word)) {
+                    matched++;
+                    titleMatched++;
+                } else if (contentWords.has(word)) {
+                    matched++;
+                }
+            }
+
+            const coverage = queryWords.length
+                ? matched / queryWords.length
+                : 0;
+
+            const relevance =
+                matched * 10 +
+                titleMatched * 8 +
+                (candidate?.score > 0 ? Math.min(candidate.score, 20) : 0);
+
+            return {
+                entry,
+                index,
+                score: relevance,
+                coverage,
+                titleMatched
+            };
+        });
+
+        ranked.sort((a, b) =>
+            b.score - a.score || a.index - b.index
+        );
+
+        for (const item of ranked) {
+            const entry = item.entry;
+            if (!entry) continue;
+
+            const title = String(entry.title || entry.name || "").trim();
+            const content = String(entry.content || entry.answer || "").trim();
+
+            if (!title || !content) continue;
+
+            // Require actual query overlap; never accept zero-score results.
+            if (
+                item.coverage < 0.5 ||
+                (queryWords.length > 1 && item.titleMatched === 0 && item.coverage < 0.75)
+            ) continue;
+
+            // Avoid returning Urdu or mixed-script content as an English answer.
+            if (containsUrduScript(title) || containsUrduScript(content)) {
+                continue;
+            }
+
+            const translator = window.AethraTranslator;
+
+            if (
+                translator &&
+                typeof translator.detectLanguage === "function" &&
+                (
+                    translator.detectLanguage(title) !== "en" ||
+                    translator.detectLanguage(content) !== "en"
+                )
+            ) {
+                continue;
+            }
+
+            return createAethraResponse(
+                "I found relevant information in my Knowledge Library:\n\n" +
+                title + "\n\n" +
+                content.slice(0, 1500),
+                "en-US",
+                true
+            );
+        }
+    } catch (error) {
+        console.error("AETHRA Knowledge Library search failed:", error);
+    }
+
+    return null;
+}
+
+/* =========================================================
+   10. PERSONAL MEMORY
+========================================================= */
+
+function extractMemoryFact(input) {
+    const text = String(input || "").trim();
+    if (!text) return null;
+
+    let match = text.match(
+        /^(?:please\s+)?remember(?:\s+that)?\s+(.+?)[.!?]*$/i
+    );
+
+    if (match?.[1]) return match[1].trim();
+
+    match = text.match(
+        /^(.+?)[.!?]\s*(?:please\s+)?remember(?:\s+it)?[.!?]*$/i
+    );
+
+    if (match?.[1]) return match[1].trim();
+
+    match = text.match(
+        /^(?:please\s+)?save\s+(?:this|that)(?:\s+to\s+memory)?\s*:\s*(.+)$/i
+    );
+
+    return match?.[1] ? match[1].trim() : null;
+}
+
+function containsSensitiveMemoryContent(fact) {
+    return /\b(password|passcode|pin code|security code|api key|secret key|private key|recovery phrase|bank account number|credit card number)\b/i.test(
+        String(fact)
+    );
+}
+
+function getMemoryKeywords(fact) {
+    const ignored = new Set([
+        "the", "and", "that", "this", "my", "is", "are",
+        "was", "were", "a", "an", "to", "for", "of",
+        "please", "remember", "save", "with"
+    ]);
+
+    return [...new Set(
+        String(fact)
+            .toLowerCase()
+            .replace(/[^a-z0-9\s-]/g, " ")
+            .split(/\s+/)
+            .filter(word => word.length > 1 && !ignored.has(word))
+    )].slice(0, 20);
+}
+
+function isPersonalMemoryQuestion(input) {
+    const text = String(input || "")
+        .toLowerCase()
+        .replace(/[.!?,]+/g, " ")
+        .replace(/\s+/g, " ")
+        .trim();
+
+    return (
+        /\bwhat\s+(?:is|was|are|were)\s+my\b/.test(text) ||
+        /\bwho\s+(?:is|was|are|were)\s+my\b/.test(text) ||
+        /\bwho\s+do\s+i\s+(?:like|love|prefer|enjoy)\b/.test(text) ||
+        /\bwhat\s+do\s+i\s+(?:like|love|prefer|enjoy)\b/.test(text) ||
+        /\bwhich\s+.+\b(?:is|was)\s+my\b/.test(text) ||
+        /\bwhich\s+.+\bdo i\s+(?:like|love|prefer|enjoy)\b/.test(text) ||
+        /\bwhat\s+.+\bdo i\s+(?:like|love|prefer|enjoy)\b/.test(text) ||
+        /\bdo you remember\b/.test(text) ||
+        /\bwhat did i ask you to remember\b/.test(text) ||
+        /\brecall my\b/.test(text) ||
+        /\bwhat have you remembered about me\b/.test(text)
+    );
+}
+
+function getMemorySearchQuery(input) {
+    return String(input || "")
+        .toLowerCase()
+        .replace(/\bfavourite\b/g, "favorite")
+        .replace(
+            /\b(what|who|which|is|was|are|were|the|a|an|do|does|did|you|remember|ask|to|recall|please|about|me|my|i|in|on|at|most)\b/g,
+            " "
+        )
+        .replace(/[^a-z0-9\s-]/g, " ")
+        .replace(/\s+/g, " ")
+        .trim();
+}
+
+function rankPersonalMemories(memories, query) {
+    if (!Array.isArray(memories)) return [];
+
+    const normalizedQuery = getMemorySearchQuery(query);
+    const words = normalizedQuery.split(" ").filter(word => word.length > 1);
+
+    if (!words.length) return [];
+
+    return memories.map((memory, index) => {
+        const fact = String(memory?.fact || memory?.text || "");
+
+        const keywords = Array.isArray(memory?.keywords)
+            ? memory.keywords.join(" ")
+            : "";
+
+        const searchable = normalizeAethraRomanUrdu(
+            fact + " " + keywords
+        );
+
+        const tokens = new Set(searchable.split(" "));
+        const matched = words.filter(word => tokens.has(word)).length;
+        const coverage = matched / words.length;
+
+        const exactPhrase = normalizedQuery &&
+            searchable.includes(normalizedQuery);
+
+        return {
+            memory,
+            index,
+            matched,
+            coverage,
+            score: matched * 10 + (exactPhrase ? 30 : 0)
+        };
+    })
+    .filter(item =>
+        item.matched > 0 &&
+        item.coverage >= (words.length === 1 ? 1 : 0.6)
+    )
+    .sort((a, b) =>
+        b.coverage - a.coverage ||
+        b.score - a.score ||
+        a.index - b.index
+    )
+    .map(item => item.memory);
+}
+
+async function ensureAethraStorage() {
+    if (typeof AethraStorage === "undefined") {
+        throw new Error("AETHRA storage is unavailable.");
+    }
+
+    if (typeof AethraStorage.init === "function") {
+        const result = await AethraStorage.init();
+
+        if (!result || result.success === false) {
+            throw new Error("AETHRA storage could not initialize.");
+        }
+    }
+}
+
+async function savePersonalMemory(fact) {
+    await ensureAethraStorage();
+
+    if (typeof AethraStorage.saveMemory !== "function") {
+        throw new Error("Personal memory saving is unavailable.");
+    }
+
+    return await AethraStorage.saveMemory({
+        fact,
+        keywords: getMemoryKeywords(fact)
+    });
+}
+
+async function recallPersonalMemory(query) {
+    await ensureAethraStorage();
+
+    if (typeof AethraStorage.getMemories !== "function") {
+        throw new Error("Personal memory retrieval is unavailable.");
+    }
+
+    const memories = await AethraStorage.getMemories();
+
+    const preferenceQuestion =
+        /\b(who|what)\s+do\s+i\s+(like|love|prefer|enjoy)\b/i
+            .test(query);
+
+    if (preferenceQuestion) {
+        const preferences = memories.filter(memory => {
+            const fact = String(memory?.fact || memory?.text || "");
+
+            return /\b(like|love|prefer|enjoy)\b/i.test(fact);
+        });
+
+        return preferences.slice(0, 5);
+    }
+
+    return rankPersonalMemories(memories, query);
+}
+
+function isLiveInformationRequest(input) {
+    const text = String(input || "").toLowerCase();
+
+    const current = /\b(current|currently|live|latest|right now|at the moment|real[- ]time|today|tonight|this morning|this afternoon)\b/.test(text);
+
+    const topics = /\b(weather|temperature|forecast|news|headlines|stock price|share price|exchange rate|currency rate|traffic|flight status|earthquake|breaking news|market price)\b/.test(text);
+
+    return current && topics;
+}
+
+/* =========================================================
+   11. TRANSLATOR & VOCABULARY INTEGRATION
+========================================================= */
+
+const AETHRA_SIMPLE_REPLIES = {
+    "haan": "Yes",
+    "han": "Yes",
+    "yes": "Yes",
+    "yeah": "Yes",
+    "yep": "Yes",
+    "bilkul": "Absolutely",
+    "nahi": "No",
+    "nahin": "No",
+    "no": "No",
+    "nope": "No",
+    "shukriya": "You're welcome, My Lord.",
+    "thanks": "You're welcome, My Lord.",
+    "thank you": "You're welcome, My Lord.",
+    "okay": "Alright, My Lord.",
+    "ok": "Alright, My Lord.",
+    "got it": "Understood, My Lord.",
+    "understood": "Understood, My Lord.",
+    "right": "Got it, My Lord.",
+    "correct": "That's right, My Lord.",
+    "exactly": "Exactly, My Lord."
+};
+
+function normalizeAethraConfirmation(text) {
+    return String(text ?? "")
+        .toLowerCase()
+        .replace(/[.!?,،؛؟]/g, "")
+        .trim();
+}
+
+function isEnglishAethraText(text) {
+    const value = String(text ?? "").trim();
+
+    if (!value || containsUrduScript(value)) return false;
+
+    const translator = window.AethraTranslator;
+
+    if (
+        translator &&
+        typeof translator.detectLanguage === "function"
+    ) {
+        return translator.detectLanguage(value) === "en";
+    }
+
+    return detectAethraLanguage(value) === "en-US";
+}
+
+async function translateAethraInput(original) {
+    const translator = window.AethraTranslator;
+
+    if (!translator) {
+        if (containsUrduScript(original) ||
+            detectAethraLanguage(original) === "ur-PK") {
+            return {
+                success: false,
+                message: "The Translator is unavailable, so I cannot reliably understand this message yet."
+            };
+        }
+
+        return { success: true, text: original };
+    }
+
+    let detected;
+
+    try {
+        detected = translator.detectLanguage(original);
+    } catch (error) {
+        console.warn("AETHRA language detection failed:", error);
+        return { success: false };
+    }
+
+    if (detected === "en") {
+        return { success: true, text: original };
+    }
+
+    if (typeof translator.translateToEnglish !== "function") {
+        return { success: false };
+    }
+
+    try {
+        const result = await translator.translateToEnglish(original);
+
+        if (
+            !result ||
+            result.success !== true ||
+            !String(result.text || "").trim() ||
+            !isEnglishAethraText(result.text)
+        ) {
+            return { success: false };
+        }
+
+        return {
+            success: true,
+            text: String(result.text).trim()
+        };
+    } catch (error) {
+        console.error("AETHRA translation failed:", error);
+        return { success: false };
+    }
+}
+
+/* =========================================================
+   12. CORE RESPONSE ENGINE
+========================================================= */
+
+async function getAethraResponse(input) {
+    const originalInput = String(input ?? "").trim();
+
+    if (!originalInput) {
+        return createAethraResponse(
+            "Please enter a message, My Lord.",
+            "en-US",
+            false
+        );
+    }
+
+    try {
+        /* ----- Save Personal Memory ----- */
+
+        const fact = extractMemoryFact(originalInput);
+
+        if (
+            /^remember(?:\s+that)?\s*$/i.test(originalInput) ||
+            /^remember\s+(?:this|it)\s*$/i.test(originalInput)
+        ) {
+            return createAethraResponse(
+                "Of course, My Lord. What would you like me to remember?",
+                "en-US",
+                true
+            );
+        }
+
+        if (fact) {
+            if (containsSensitiveMemoryContent(fact)) {
+                return createAethraResponse(
+                    "I shouldn't store passwords, private keys, security codes, or other sensitive credentials. Please keep those private.",
+                    "en-US",
+                    false
+                );
+            }
+
+            if (fact.length > 500) {
+                return createAethraResponse(
+                    "That memory is too long to save as one personal fact. Please shorten it.",
+                    "en-US",
+                    false
+                );
+            }
+
+            try {
+                const saved = await savePersonalMemory(fact);
+
+                if (saved && saved.id) {
+                    return createAethraResponse(
+                        "I'll remember this, My Lord: " + fact,
+                        "en-US",
+                        true
+                    );
+                }
+
+                return createAethraResponse(
+                    "I couldn't confirm that the memory was saved. Please try again.",
+                    "en-US",
+                    false
+                );
+            } catch (error) {
+                console.error("AETHRA memory save failed:", error);
+
+                return createAethraResponse(
+                    "I couldn't save that memory because my storage system is unavailable.",
+                    "en-US",
+                    false
+                );
+            }
+        }
+
+        /* ----- Personal Memory Recall ----- */
+
+        if (isPersonalMemoryQuestion(originalInput)) {
+            try {
+                const memories = await recallPersonalMemory(originalInput);
+
+                if (memories.length) {
+                    const factText = String(
+                        memories[0].fact || memories[0].text || ""
+                    );
+
+                    if (
+                        /\b(who|what)\s+do\s+i\s+(like|love|prefer|enjoy)\b/i.test(originalInput) &&
+                        memories.length > 1
+                    ) {
+                        const facts = memories.map(memory =>
+                            "- " + String(memory.fact || memory.text || "")
+                        );
+
+                        return createAethraResponse(
+                            "Based on your saved memories, My Lord:\n\n" +
+                            facts.join("\n"),
+                            "en-US",
+                            true
+                        );
+                    }
+
+                    return createAethraResponse(
+                        "Your saved memory says: " + factText,
+                        "en-US",
+                        true
+                    );
+                }
+
+                return createAethraResponse(
+                    "I couldn't find a saved personal memory matching that question, My Lord.",
+                    "en-US",
+                    false
+                );
+            } catch (error) {
+                console.error("AETHRA memory recall failed:", error);
+
+                return createAethraResponse(
+                    "I couldn't access personal memory because my storage system is unavailable.",
+                    "en-US",
+                    false
+                );
+            }
+        }
+
+        /* ----- Live Information Protection ----- */
+
+        if (isLiveInformationRequest(originalInput)) {
+            return createAethraResponse(
+                "I can't verify live information right now because a live data source isn't connected to me yet. I don't want to guess or give you outdated information, My Lord.",
+                "en-US",
+                false
+            );
+        }
+
+        /* ----- Standalone Confirmations ----- */
+
+        const confirmation = normalizeAethraConfirmation(originalInput);
+
+        const casualReplies = [
+            {
+                pattern: /^(i was just asking|i am just asking|just asking)$/,
+                answer: "I understand, My Lord. No problem. I was simply ready to help."
+            },
+            {
+                pattern: /^(nothing|nothing else|just checking)$/,
+                answer: "Understood, My Lord. Is there anything else you would like to discuss?"
+            },
+            {
+                pattern: /^(really|seriously)$/,
+                answer: "Yes, My Lord. That's what I meant."
+            }
+        ];
+
+        const casualMatch = casualReplies.find(item =>
+            item.pattern.test(confirmation)
+        );
+
+        if (casualMatch) {
+            return createAethraResponse(
+                casualMatch.answer,
+                "en-US",
+                true
+            );
+        }
+
+        if (Object.prototype.hasOwnProperty.call(
+            AETHRA_SIMPLE_REPLIES,
+            confirmation
+        )) {
+            return createAethraResponse(
+                AETHRA_SIMPLE_REPLIES[confirmation],
+                "en-US",
+                true
+            );
+        }
+
+        /* ----- Direct FAQ Recognition Before Translation ----- */
+
+        let directAnswer = null;
+
+        if (containsUrduScript(originalInput)) {
+            directAnswer = findAethraAnswer(
+                originalInput,
+                AETHRA_URDU_RESPONSES
+            );
+        }
+
+        if (!directAnswer && detectAethraLanguage(originalInput) === "ur-PK") {
+            directAnswer = findAethraAnswer(
+                normalizeAethraRomanUrdu(originalInput),
+                AETHRA_ROMAN_URDU_RESPONSES
+            );
+        }
+
+        if (directAnswer) {
+            return createAethraResponse(directAnswer, "en-US", true);
+        }
+
+        /* ----- Translate Input ----- */
+
+        const translated = await translateAethraInput(originalInput);
+
+        if (!translated.success) {
+            return createAethraResponse(
+                "I recognized that your message may be in another language, but I couldn't translate it reliably. Please rephrase it or try English.",
+                "en-US",
+                false
+            );
+        }
+
+        const englishInput = translated.text.trim();
+        const normalized = normalizeAethraText(englishInput);
+
+        const contextualInput = resolveAethraContextInput(englishInput);
+
+        const contextualNormalized =
+            normalizeAethraRomanUrdu(contextualInput);
+
+        /* ----- Vocabulary Recognition ----- */
+
+        if (
+            window.AethraVocabulary &&
+            typeof window.AethraVocabulary.findMatches === "function"
+        ) {
+            try {
+                const matches =
+                    window.AethraVocabulary.findMatches(englishInput);
+
+                if (Array.isArray(matches) && matches.length) {
+                    console.log("AETHRA Vocabulary matches:", matches);
+                }
+            } catch (error) {
+                console.warn("AETHRA vocabulary issue:", error);
+            }
+        }
+
+        /* ----- Time ----- */
+
+        if (
+            /^(what time is it|what is the time|current time|time please|time)$/.test(normalized)
+        ) {
+            return createAethraResponse(
+                "The current time is " + getAethraTime() + ".",
+                "en-US",
+                true
+            );
+        }
+
+        /* ----- Date ----- */
+
+        if (
+            /^(what is today s date|what is the date|today s date|what date is it|what is today)$/.test(normalized)
+        ) {
+            return createAethraResponse(
+                "Today's date is " + getAethraDate() + ".",
+                "en-US",
+                true
+            );
+        }
+
+        /* ----- Calculator ----- */
+
+        const mathResult = calculateAethraMath(englishInput);
+
+        if (mathResult === "DIVISION_BY_ZERO") {
+            return createAethraResponse(
+                "Division by zero is undefined.",
+                "en-US",
+                true
+            );
+        }
+
+        if (mathResult !== null) {
+            return createAethraResponse(
+                "The answer is: " + mathResult,
+                "en-US",
+                true
+            );
+        }
+
+        /* ----- Unit Conversion ----- */
+
+        const conversion = convertAethraUnits(englishInput);
+
+        if (conversion) {
+            const singularUnits = {
+                meters: "meter",
+                kilometers: "kilometer",
+                centimeters: "centimeter",
+                millimeters: "millimeter",
+                miles: "mile",
+                inches: "inch",
+                feet: "foot",
+                pounds: "pound",
+                ounces: "ounce",
+                grams: "gram",
+                kilograms: "kilogram",
+                liters: "liter",
+                milliliters: "milliliter"
+            };
+
+            const unit = Math.abs(conversion.value) === 1
+                ? singularUnits[conversion.to] || conversion.to
+                : conversion.to;
+
+            return createAethraResponse(
+                "Conversion result: " + conversion.value + " " + unit,
+                "en-US",
+                true
+            );
+        }
+
+        /* ----- Text Utilities ----- */
+
+        const utility = processAethraTextUtility(englishInput);
+
+        if (utility) {
+            const labels = {
+                words: "Word count: ",
+                characters: "Character count: "
+            };
+
+            return createAethraResponse(
+                (labels[utility.type] || "") + utility.result,
+                "en-US",
+                true
+            );
+        }
+
+        /* ----- FAQs ----- */
+
+        let answer = null;
+
+        if (containsUrduScript(originalInput)) {
+            answer = findAethraAnswer(
+                originalInput,
+                AETHRA_URDU_RESPONSES
+            );
+        } else if (detectAethraLanguage(originalInput) === "ur-PK") {
+            answer = findAethraAnswer(
+                normalizeAethraRomanUrdu(originalInput),
+                AETHRA_ROMAN_URDU_RESPONSES
+            );
+        }
+
+        if (!answer) {
+            answer = findAethraAnswer(
+                contextualNormalized,
+                AETHRA_ENGLISH_RESPONSES
+            );
+        }
+
+        if (answer) {
+            return createAethraResponse(answer, "en-US", true);
+        }
+
+        /* ----- Knowledge Library ----- */
+
+        const educationalIntent =
+            /^(what|why|how|when|where|which|who)\b/.test(normalized) ||
+            /^(explain|define|describe)\b/.test(normalized) ||
+            /^tell me about\b/.test(normalized);
+
+        const personalReference =
+            /\b(you|your|yourself|aethra)\b/.test(normalized);
+
+        const isGeneralKnowledge =
+            educationalIntent && !personalReference;
+
+        if (isGeneralKnowledge) {
+            const knowledgeAnswer =
+                await searchAethraKnowledgeLibrary(contextualInput);
+
+            if (knowledgeAnswer) return knowledgeAnswer;
+        }
+
+        // Also check the saved-entry cache when available.
+        const cachedKnowledge =
+            searchAethraKnowledge(contextualInput);
+
+        if (cachedKnowledge) {
+            if (
+                !containsUrduScript(cachedKnowledge.title) &&
+                !containsUrduScript(cachedKnowledge.content)
+            ) {
+                return createAethraResponse(
+                    "I found relevant information in my Knowledge Library:\n\n" +
+                    cachedKnowledge.title + "\n\n" +
+                    cachedKnowledge.content,
+                    "en-US",
+                    true
+                );
+            }
+        }
+
+        if (!isGeneralKnowledge) {
+            const knowledgeAnswer =
+                await searchAethraKnowledgeLibrary(contextualInput);
+
+            if (knowledgeAnswer) return knowledgeAnswer;
+        }
+
+        /* ----- Honest Fallback ----- */
+
+        return createAethraResponse(
+            "I'm still learning, My Lord. I don't have a reliable answer to that yet. You can save relevant information in my Knowledge Library.",
+            "en-US",
+            false
+        );
+
+    } catch (error) {
+        console.error("AETHRA Brain V9.0 error:", error);
+
+        return createAethraResponse(
+            "I'm sorry, My Lord. Something went wrong while processing your request.",
+            "en-US",
+            false
+        );
+    }
+}
+
+/* =========================================================
+   13. LANGUAGE TOOLS STATUS
+========================================================= */
+
+window.AethraLanguageTools = {
+    version: "9.0",
+
+    getStatus() {
+        return {
+            version: "9.0",
+            translatorLoaded: !!window.AethraTranslator,
+            vocabularyLoaded: !!window.AethraVocabulary,
+            knowledgeLoaded: typeof AethraKnowledge !== "undefined",
+            storageLoaded: typeof AethraStorage !== "undefined",
+            responseLanguage: "English",
+            personalMemoryPreserved: true,
+            contextSystemEnabled: true,
+            calculatorEnabled: true,
+            conversionsEnabled: true
+        };
+    }
+};
+
+console.log("AETHRA Brain V9.0 loaded successfully.");
+

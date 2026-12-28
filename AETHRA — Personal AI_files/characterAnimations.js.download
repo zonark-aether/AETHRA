@@ -1,0 +1,221 @@
+
+/* ==================================================
+   AETHRA CHARACTER ANIMATION SYSTEM
+   Version 2.0
+   Supports the actual hologram character
+================================================== */
+
+(() => {
+    "use strict";
+
+    if (window.AETHRA_ANIMATIONS) return;
+
+    const CONFIG = {
+        avatarSelector: "#aethraHologram .hologram-character-image",
+
+        idleClass: "aethra-anim-idle",
+        speakingClass: "aethra-anim-speaking",
+        listeningClass: "aethra-anim-listening",
+        switchingClass: "aethra-anim-switching",
+
+        switchDuration: 550,
+        idleEnabled: true
+    };
+
+    let avatar = null;
+    let currentState = "idle";
+    let switchTimer = null;
+    let observer = null;
+
+    function findAvatar() {
+        const found = document.querySelector(CONFIG.avatarSelector);
+
+        if (!found) return false;
+
+        if (avatar !== found) {
+            avatar = found;
+            applyState("idle");
+        }
+
+        return true;
+    }
+
+    function removeAnimationClasses() {
+        if (!avatar) return;
+
+        avatar.classList.remove(
+            CONFIG.idleClass,
+            CONFIG.speakingClass,
+            CONFIG.listeningClass,
+            CONFIG.switchingClass
+        );
+    }
+
+    function applyState(state) {
+        if (!findAvatar()) return;
+
+        removeAnimationClasses();
+
+        currentState = state;
+
+        switch (state) {
+            case "idle":
+                if (CONFIG.idleEnabled) {
+                    avatar.classList.add(CONFIG.idleClass);
+                }
+                break;
+
+            case "speaking":
+                avatar.classList.add(CONFIG.speakingClass);
+                break;
+
+            case "listening":
+                avatar.classList.add(CONFIG.listeningClass);
+                break;
+
+            case "switching":
+                avatar.classList.add(CONFIG.switchingClass);
+                break;
+
+            default:
+                currentState = "idle";
+
+                if (CONFIG.idleEnabled) {
+                    avatar.classList.add(CONFIG.idleClass);
+                }
+        }
+
+        avatar.dataset.animationState = currentState;
+    }
+
+    function clearSwitchTimer() {
+        if (switchTimer !== null) {
+            clearTimeout(switchTimer);
+            switchTimer = null;
+        }
+    }
+
+    function playIdle() {
+        clearSwitchTimer();
+        applyState("idle");
+    }
+
+    function playSpeaking() {
+        clearSwitchTimer();
+        applyState("speaking");
+    }
+
+    function stopSpeaking() {
+        if (currentState === "speaking") {
+            playIdle();
+        }
+    }
+
+    function playListening() {
+        clearSwitchTimer();
+        applyState("listening");
+    }
+
+    function stopListening() {
+        if (currentState === "listening") {
+            playIdle();
+        }
+    }
+
+    function playSwitching() {
+        clearSwitchTimer();
+
+        applyState("switching");
+
+        switchTimer = setTimeout(() => {
+            switchTimer = null;
+            playIdle();
+        }, CONFIG.switchDuration);
+    }
+
+    function connectEvents() {
+        window.addEventListener(
+            "aethra:characterSpeakingStart",
+            playSpeaking
+        );
+
+        window.addEventListener(
+            "aethra:characterSpeakingEnd",
+            stopSpeaking
+        );
+
+        window.addEventListener(
+            "aethra:characterListeningStart",
+            playListening
+        );
+
+        window.addEventListener(
+            "aethra:characterListeningEnd",
+            stopListening
+        );
+
+        window.addEventListener(
+            "aethra:characterChanged",
+            playSwitching
+        );
+    }
+
+    function observeAvatar() {
+        if (observer || !document.body) return;
+
+        observer = new MutationObserver(() => {
+            if (!findAvatar()) return;
+
+            avatar.dataset.animationSystem = "active";
+        });
+
+        observer.observe(document.body, {
+            childList: true,
+            subtree: true
+        });
+    }
+
+    window.AETHRA_ANIMATIONS = {
+        idle: playIdle,
+        speaking: playSpeaking,
+        stopSpeaking,
+        listening: playListening,
+        stopListening,
+        switching: playSwitching,
+
+        getState: () => currentState,
+
+        refresh: () => {
+            findAvatar();
+            playIdle();
+        },
+
+        stop: () => {
+            clearSwitchTimer();
+            playIdle();
+        }
+    };
+
+    function initialize() {
+        findAvatar();
+        connectEvents();
+        observeAvatar();
+
+        console.log(
+            "AETHRA Character Animation System v2.0 initialized."
+        );
+    }
+
+    if (document.readyState === "loading") {
+        document.addEventListener(
+            "DOMContentLoaded",
+            initialize,
+            { once: true }
+        );
+    } else {
+        initialize();
+    }
+
+})();
+
+

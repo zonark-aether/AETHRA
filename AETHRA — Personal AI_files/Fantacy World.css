@@ -1,0 +1,677 @@
+
+:root {
+    --fw-cream: #f8f3e9;
+    --fw-beige: #e8dcc8;
+    --fw-gold: #b99a60;
+    --fw-gold-light: #e7d2a2;
+    --fw-text: #514331;
+    --fw-muted: #82745f;
+    --fw-border: rgba(174, 143, 87, 0.35);
+}
+
+* {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+}
+
+[hidden] {
+    display: none !important;
+}
+
+html, body {
+    min-height: 100%;
+    background: var(--fw-cream);
+    color: var(--fw-text);
+    font-family: Georgia, "Times New Roman", serif;
+}
+
+body {
+    min-height: 100vh;
+}
+
+button, input {
+    font: inherit;
+}
+
+#fantasyWorldApp {
+    min-height: 100vh;
+    width: 100%;
+    overflow: hidden;
+    position: relative;
+    background: var(--fw-cream);
+}
+
+/* HEADER */
+
+.fantasy-header {
+    min-height: 88px;
+    padding: 15px 5%;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 20px;
+    position: relative;
+    z-index: 10;
+    background: rgba(250, 247, 239, 0.97);
+    border-bottom: 1px solid var(--fw-border);
+    box-shadow: 0 5px 20px rgba(92, 72, 42, 0.08);
+}
+
+.kingdom-information {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+
+.kingdom-label,
+.location-category {
+    color: var(--fw-gold);
+    font-size: 10px;
+    letter-spacing: 3px;
+}
+
+.kingdom-information h1 {
+    color: #8d7143;
+    font-size: clamp(20px, 3vw, 29px);
+    font-weight: normal;
+}
+
+.header-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.fantasy-header-button {
+    padding: 10px 17px;
+    color: #725b36;
+    background: #f5eddd;
+    border: 1px solid var(--fw-border);
+    border-radius: 7px;
+    cursor: pointer;
+    transition: 0.2s ease;
+}
+
+.fantasy-header-button:hover {
+    background: #eadbbd;
+    border-color: var(--fw-gold);
+}
+
+/* MAIN LOCATION */
+
+#fantasyWorldMain {
+    width: 100%;
+    min-height: calc(100vh - 88px);
+}
+
+.location-view {
+    min-height: calc(100vh - 88px);
+    display: flex;
+    flex-direction: column;
+    position: relative;
+}
+
+.location-information {
+    padding: 20px 5%;
+    position: relative;
+    z-index: 3;
+    background: linear-gradient(
+        90deg,
+        rgba(250, 247, 239, 0.98),
+        rgba(250, 247, 239, 0.85)
+    );
+}
+
+.location-information h2 {
+    margin-top: 7px;
+    color: #987947;
+    font-size: clamp(23px, 3vw, 34px);
+    font-weight: normal;
+}
+
+.location-information p {
+    margin-top: 5px;
+    color: var(--fw-muted);
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+/* 2D ROOM */
+
+.location-scene {
+    position: relative;
+    flex: 1;
+    width: 100%;
+    min-height: 440px;
+    overflow: hidden;
+    background: #e9dfce;
+    border-top: 1px solid var(--fw-border);
+}
+
+.fw-scene-stage {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    isolation: isolate;
+    background:
+        radial-gradient(ellipse at 50% 40%, #fffaf0, #d9c9ad);
+}
+
+.fw-scene-background {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    background-size: cover;
+    background-repeat: no-repeat;
+    background-position: center;
+    transition: filter 0.35s ease, transform 0.5s ease;
+}
+
+.fw-scene-shade {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    pointer-events: none;
+    background: linear-gradient(
+        180deg,
+        rgba(255, 250, 238, 0.02),
+        rgba(75, 53, 29, 0.08)
+    );
+}
+
+/* PLAYER - ZONARK AETHER */
+
+.fw-player {
+    position: absolute;
+    z-index: 5;
+
+    /* Increased character size by approximately 25%. */
+    width: clamp(180px, 20vw, 300px);
+    aspect-ratio: 2 / 3;
+    height: auto;
+
+    /* Keep feet anchored to the world position. */
+    transform: translate(-50%, -80%);
+
+    pointer-events: none;
+    transition: filter 0.2s ease;
+    overflow: visible;
+}
+
+/* Actual transparent character PNG */
+
+.fw-player-avatar {
+    position: absolute;
+    inset: 0;
+
+    display: block;
+    width: 100%;
+    height: 100%;
+
+    object-fit: contain;
+    object-position: center bottom;
+
+    border: none;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+
+    pointer-events: none;
+    user-select: none;
+    -webkit-user-drag: none;
+
+    transform-origin: center bottom;
+
+    filter:
+        drop-shadow(0 5px 7px rgba(15, 9, 28, 0.28))
+        drop-shadow(0 0 5px rgba(115, 76, 190, 0.12));
+
+    animation: fw-player-idle 4s ease-in-out infinite;
+}
+
+/* Subtle idle animation */
+
+@keyframes fw-player-idle {
+    0%, 100% {
+        transform: translateY(0) scale(1);
+    }
+
+    50% {
+        transform: translateY(-1.5px) scale(1.003);
+    }
+}
+
+/* Walking animation */
+
+.fw-player.is-moving .fw-player-avatar {
+    animation: fw-player-walk 0.32s ease-in-out infinite alternate;
+}
+
+@keyframes fw-player-walk {
+    from {
+        transform: translateY(0);
+    }
+
+    to {
+        transform: translateY(-3px);
+    }
+}
+
+/* DOOR MARKERS */
+
+.fw-door-layer {
+    position: absolute;
+    inset: 0;
+    z-index: 4;
+    pointer-events: none;
+}
+
+.fw-door-marker {
+    position: absolute;
+    transform: translate(-50%, -50%);
+    width: 43px;
+    height: 43px;
+    border: 1px solid rgba(255, 244, 207, 0.95);
+    border-radius: 50%;
+    background: rgba(151, 116, 56, 0.83);
+    color: #fff8e8;
+    font-size: 23px;
+    cursor: pointer;
+    pointer-events: auto;
+    box-shadow: 0 0 18px rgba(219, 182, 105, 0.45);
+    animation: fw-door-glow 2s ease-in-out infinite;
+}
+
+.fw-door-marker:hover {
+    transform: translate(-50%, -50%) scale(1.14);
+    background: #b18b4f;
+}
+
+@keyframes fw-door-glow {
+    0%, 100% {
+        box-shadow: 0 0 9px rgba(219, 182, 105, 0.3);
+    }
+
+    50% {
+        box-shadow: 0 0 23px rgba(219, 182, 105, 0.8);
+    }
+}
+
+/* INTERACTION PROMPT */
+
+.fw-interaction-prompt {
+    position: absolute;
+    z-index: 8;
+    left: 50%;
+    bottom: 22px;
+    transform: translateX(-50%);
+    padding: 11px 18px;
+    color: #fff9ed;
+    background: rgba(78, 61, 38, 0.9);
+    border: 1px solid var(--fw-gold-light);
+    border-radius: 8px;
+    font-size: 13px;
+    white-space: nowrap;
+    pointer-events: none;
+}
+
+/* MOBILE CONTROLS */
+
+.fw-mobile-controls {
+    position: absolute;
+    z-index: 9;
+    inset: auto 15px 15px 15px;
+    display: none;
+    justify-content: space-between;
+    align-items: flex-end;
+    pointer-events: none;
+}
+
+.fw-direction-pad {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 5px;
+}
+
+.fw-direction-pad > div {
+    display: flex;
+    gap: 5px;
+}
+
+.fw-direction-pad button,
+.fw-interact-button {
+    width: 47px;
+    height: 47px;
+    border: 1px solid rgba(255, 255, 255, 0.65);
+    border-radius: 12px;
+    background: rgba(99, 77, 48, 0.78);
+    color: white;
+    font-size: 17px;
+    touch-action: none;
+    pointer-events: auto;
+    user-select: none;
+}
+
+.fw-interact-button {
+    width: auto;
+    min-width: 100px;
+    height: 45px;
+    padding: 0 14px;
+    font-size: 11px;
+    letter-spacing: 1px;
+}
+
+.fw-direction-pad button:active,
+.fw-interact-button:active {
+    background: #ad8b54;
+}
+
+/* ROOM TRANSITION */
+
+.fw-room-transition .fw-scene-background {
+    filter: brightness(1.5) blur(5px);
+    transform: scale(1.04);
+}
+
+.fw-room-transition::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 20;
+    background: rgba(255, 245, 221, 0.8);
+    animation: fw-transition-flash 0.55s ease forwards;
+    pointer-events: none;
+}
+
+@keyframes fw-transition-flash {
+    0% { opacity: 0; }
+    45% { opacity: 1; }
+    100% { opacity: 0; }
+}
+
+/* SETTINGS */
+
+.settings-panel {
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    padding: 20px;
+    background: rgba(50, 40, 28, 0.55);
+    backdrop-filter: blur(7px);
+}
+
+.settings-content {
+    width: 100%;
+    max-width: 440px;
+    padding: 30px;
+    background: #faf6ec;
+    border: 1px solid var(--fw-border);
+    border-radius: 14px;
+    box-shadow: 0 20px 65px rgba(58, 42, 22, 0.22);
+}
+
+.settings-content h2 {
+    margin-bottom: 25px;
+    color: #967542;
+    font-size: 25px;
+    font-weight: normal;
+}
+
+.settings-content label {
+    display: block;
+    margin-bottom: 9px;
+    color: #927444;
+    font-size: 13px;
+}
+
+.settings-content input {
+    width: 100%;
+    padding: 12px;
+    color: var(--fw-text);
+    background: white;
+    border: 1px solid var(--fw-border);
+    border-radius: 7px;
+    outline: none;
+}
+
+.settings-actions {
+    display: flex;
+    gap: 10px;
+    margin-top: 20px;
+}
+
+.settings-actions button {
+    flex: 1;
+    padding: 12px;
+    color: #705832;
+    background: #eee2ca;
+    border: 1px solid var(--fw-border);
+    border-radius: 7px;
+    cursor: pointer;
+}
+
+#kingdomSettingsMessage {
+    min-height: 20px;
+    margin-top: 14px;
+    color: #8d7143;
+    font-size: 12px;
+}
+
+/* RESPONSIVE */
+
+@media (pointer: coarse), (max-width: 760px) {
+    .fw-mobile-controls {
+        display: flex;
+    }
+
+    .fw-interaction-prompt {
+        bottom: 76px;
+        font-size: 11px;
+    }
+
+    .location-scene {
+        min-height: 390px;
+    }
+}
+
+@media (max-width: 650px) {
+    .fantasy-header {
+        align-items: flex-start;
+        flex-direction: column;
+        padding: 14px 5%;
+    }
+
+    .header-actions {
+        width: 100%;
+        flex-wrap: wrap;
+    }
+
+    .fantasy-header-button {
+        flex: 1;
+    }
+
+    .location-information {
+        padding: 16px 5%;
+    }
+
+    .settings-actions {
+        flex-direction: column;
+    }
+
+    .settings-content {
+        padding: 24px 20px;
+    }
+}
+
+button:focus-visible,
+input:focus-visible {
+    outline: 2px solid #b99a60;
+    outline-offset: 3px;
+}
+
+/* FULL-SCREEN FANTASY WORLD */
+
+#fantasyWorldApp {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    min-height: 100dvh;
+}
+
+#fantasyWorldMain,
+.location-view {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+}
+
+.location-information {
+    display: none;
+}
+
+.location-scene {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    border: 0;
+}
+
+/* FLOATING FEDERATION NAME */
+
+.fantasy-header {
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+    min-height: 0;
+    padding: 0;
+    background: transparent;
+    border: 0;
+    box-shadow: none;
+    pointer-events: none;
+}
+
+.kingdom-information {
+    position: fixed;
+    top: 19px;
+    left: 24px;
+    gap: 2px;
+    opacity: 1;
+    pointer-events: none;
+}
+
+.kingdom-label {
+    display: none;
+}
+
+.kingdom-information h1 {
+    font-size: clamp(15px, 1.5vw, 19px);
+    letter-spacing: 2.5px;
+    color: #f0d9a3;
+    font-weight: bold;
+    text-shadow:
+        0 1px 3px rgba(45, 32, 15, 0.95),
+        0 0 8px rgba(185, 154, 96, 0.65),
+        0 0 16px rgba(185, 154, 96, 0.3);
+}
+
+/* FLOATING SETTINGS BUTTON */
+
+.header-actions {
+    position: fixed;
+    top: 13px;
+    right: 17px;
+    pointer-events: auto;
+}
+
+#returnToAethraBtn {
+    display: none;
+}
+
+#kingdomSettingsBtn {
+    padding: 9px 15px;
+    background: rgba(250, 246, 236, 0.75);
+    backdrop-filter: blur(8px);
+    border: 1px solid rgba(185, 154, 96, 0.45);
+    border-radius: 30px;
+    color: #80683e;
+    font-size: 12px;
+}
+
+/* PORTAL HOTSPOT */
+
+.fw-portal-hotspot {
+    position: absolute;
+    z-index: 6;
+    transform: translate(-50%, -50%);
+    width: 48px;
+    height: 48px;
+    border: 1px solid rgba(164, 135, 255, 0.28);
+    border-radius: 50%;
+    background: rgba(113, 78, 210, 0.08);
+    cursor: pointer;
+    box-shadow: 0 0 22px rgba(118, 91, 255, 0.18);
+    transition: 0.25s ease;
+}
+
+.fw-portal-hotspot:hover {
+    background: rgba(113, 78, 210, 0.2);
+    border-color: rgba(190, 169, 255, 0.8);
+    box-shadow: 0 0 28px rgba(118, 91, 255, 0.55);
+}
+
+/* RESPONSIVE SCREEN */
+
+@media (max-width: 760px) {
+    .kingdom-information {
+        top: 12px;
+        left: 12px;
+    }
+
+    .header-actions {
+        top: 10px;
+        right: 10px;
+    }
+
+    .fw-mobile-controls {
+        display: flex;
+    }
+}
+
+/* INVISIBLE MAGIC CIRCLE RETURN PORTAL */
+
+.fw-portal-hotspot {
+    position: absolute !important;
+    left: 50% !important;
+    top: 35% !important;
+    transform: translate(-50%, -50%) !important;
+
+    opacity: 0 !important;
+    visibility: visible !important;
+    pointer-events: auto !important;
+    cursor: pointer !important;
+
+    background: transparent !important;
+    border: none !important;
+    outline: none !important;
+    box-shadow: none !important;
+    color: transparent !important;
+    text-shadow: none !important;
+
+    -webkit-tap-highlight-color: transparent;
+}
+
+.fw-portal-hotspot::before,
+.fw-portal-hotspot::after {
+    display: none !important;
+    content: none !important;
+}

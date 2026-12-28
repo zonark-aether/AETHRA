@@ -1,0 +1,718 @@
+
+(() => {
+  "use strict";
+
+  const root = document.getElementById("gamesCenter");
+  if (!root) {
+    console.error("Games Center: #gamesCenter not found.");
+    return;
+  }
+
+  const STORE = "aethra_games_v2";
+  const games = [
+    ["memory", "Memory Match", "🃏", "Find matching pairs", "Puzzle"],
+    ["2048", "2048", "🔢", "Reach the 2048 tile", "Puzzle"],
+    ["ttt", "Tic-Tac-Toe", "⭕", "Challenge AETHRA", "Strategy"],
+    ["sliding", "Sliding Puzzle", "🧩", "Arrange the numbers", "Puzzle"],
+    ["rps", "Rock Paper Scissors", "✊", "Challenge AETHRA", "Arcade"],
+    ["quiz", "Quiz Challenge", "🧠", "Test your knowledge", "Brain"],
+    ["pattern", "Pattern Memory", "🌈", "Remember the sequence", "Brain"],
+    ["snake", "Snake", "🐍", "Collect and grow", "Arcade"]
+  ];
+
+  let scores = {};
+  try { scores = JSON.parse(localStorage.getItem(STORE)) || {}; } catch {}
+
+  let active = null;
+  let state = {};
+  let voice = true;
+  let gameTimer = null;
+  let snakeDirection = "right";
+  let lastDirection = "right";
+
+  const save = () => {
+    try { localStorage.setItem(STORE, JSON.stringify(scores)); } catch {}
+  };
+
+  const win = id => {
+    scores[id] = (scores[id] || 0) + 1;
+    save();
+  };
+
+  const speak = text => {
+    if (voice && typeof window.speakText === "function") {
+      window.speakText(text);
+    }
+  };
+
+  const style = document.createElement("style");
+  style.textContent = `
+    .games-shell {
+      background:linear-gradient(145deg,#182331,#202c3c 55%,#211d38)!important;
+      border:1px solid rgba(210,230,255,.35)!important;
+      box-shadow:0 0 35px rgba(100,180,255,.13),inset 0 0 30px rgba(170,200,255,.04);
+      color:#edf5ff;
+    }
+    .games-shell h2,.games-shell h3 {color:#e8f3ff!important}
+    .games-eyebrow {color:#9fdcff!important}
+    .games-subtitle,.games-footer {color:#b5c6d9!important}
+    .games-shell button {
+      background:linear-gradient(135deg,#344b65,#4b5278)!important;
+      border:1px solid rgba(200,225,255,.45)!important;
+      color:#f2f7ff!important;
+      box-shadow:0 3px 12px rgba(0,0,0,.18);
+      transition:transform .2s,box-shadow .2s,filter .2s;
+    }
+    .games-shell button:hover:not(:disabled) {
+      transform:translateY(-2px);
+      box-shadow:0 0 18px rgba(120,200,255,.35);
+      filter:brightness(1.18);
+    }
+    .games-shell button:disabled {opacity:.55;cursor:default}
+    .game-library {gap:18px!important}
+    .game-card {
+      background:linear-gradient(145deg,rgba(73,99,126,.42),rgba(37,48,69,.82))!important;
+      border:1px solid rgba(194,220,255,.28)!important;
+      box-shadow:0 7px 22px rgba(0,0,0,.17);
+      transition:transform .25s,box-shadow .25s;
+      animation:gameCardIn .45s both;
+    }
+    .game-card:hover {
+      transform:translateY(-5px);
+      box-shadow:0 8px 25px rgba(100,190,255,.2);
+    }
+    .game-card h3 {margin-top:5px}
+    .game-icon {font-size:35px;filter:drop-shadow(0 0 8px #8bd8ff)}
+    .game-stage {
+      background:rgba(10,20,34,.3);
+      border-color:rgba(190,220,255,.25)!important;
+    }
+    .game-board {touch-action:manipulation}
+    .memory-card {
+      background:linear-gradient(145deg,#607b9a,#354b68)!important;
+      font-size:28px!important;
+      min-height:65px;
+      animation:gamePop .2s both;
+    }
+    .memory-card.matched {
+      background:linear-gradient(145deg,#527f86,#345b68)!important;
+      box-shadow:0 0 17px #78e5d4;
+      animation:matchGlow .5s;
+    }
+    .tile-2048 {
+      background:linear-gradient(145deg,#607b9a,#354b68)!important;
+      border:1px solid rgba(220,240,255,.2);
+      animation:tileAppear .18s both;
+      text-shadow:0 2px 5px #182331;
+    }
+    .tile-2048[data-value="2"],.tile-2048[data-value="4"] {background:linear-gradient(145deg,#c6d7e7,#718da8)!important;color:#172638}
+    .tile-2048[data-value="8"],.tile-2048[data-value="16"] {background:linear-gradient(145deg,#84c7e6,#4686b0)!important}
+    .tile-2048[data-value="32"],.tile-2048[data-value="64"] {background:linear-gradient(145deg,#9b9be9,#6666b3)!important}
+    .ttt-cell {background:linear-gradient(145deg,#536d89,#293e58)!important}
+    .ttt-cell:not(:disabled) {cursor:pointer}
+    .ttt-cell:not(:empty) {animation:gamePop .2s}
+    .sliding-cell {
+      aspect-ratio:1;font-size:clamp(20px,5vw,30px);
+      background:linear-gradient(145deg,#718da8,#3b526d)!important;
+    }
+    .sliding-cell.empty {visibility:hidden}
+    .game-feedback {animation:feedbackIn .3s both;color:#bceaff!important}
+    .rps-choice {font-size:48px!important;min-height:100px;min-width:90px}
+    .quiz-option {display:block;width:100%;margin:9px 0;text-align:left}
+    .quiz-correct {background:linear-gradient(120deg,#327f78,#285d61)!important}
+    .quiz-wrong {background:linear-gradient(120deg,#8c4c64,#593b58)!important}
+    .pattern-pad {
+      aspect-ratio:1;border-radius:15px;min-height:65px;
+      background:linear-gradient(145deg,#526d8a,#30435f)!important;
+    }
+    .pattern-pad.lit {background:linear-gradient(145deg,#c3eaff,#5ab8e9)!important;color:#14263a!important;box-shadow:0 0 25px #8cddff}
+    .snake-board {
+      display:grid;grid-template-columns:repeat(15,1fr);
+      width:min(100%,390px);aspect-ratio:1;margin:15px auto;
+      background:#101d2c;border:2px solid #91cfff;border-radius:12px;overflow:hidden;
+    }
+    .snake-cell {border:1px solid rgba(170,205,240,.035)}
+    .snake-cell.body {background:linear-gradient(135deg,#a4dfff,#5d9ac4);border-radius:4px;box-shadow:0 0 7px #7acbff}
+    .snake-cell.food {background:#e8c7ff;border-radius:50%;box-shadow:0 0 12px #d4aaff;animation:foodPulse .7s infinite alternate}
+    .game-controls {display:flex;justify-content:center;gap:8px;flex-wrap:wrap;margin:12px}
+    @keyframes gameCardIn {from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}
+    @keyframes gamePop {0%{transform:scale(.75)}75%{transform:scale(1.08)}100%{transform:scale(1)}}
+    @keyframes tileAppear {from{transform:scale(.8);opacity:.4}to{transform:scale(1);opacity:1}}
+    @keyframes matchGlow {50%{transform:scale(1.08);filter:brightness(1.5)}}
+    @keyframes feedbackIn {from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+    @keyframes foodPulse {to{transform:scale(.72);filter:brightness(1.5)}}
+    @media(prefers-reduced-motion:reduce) {
+      .games-shell *, .games-shell *::before, .games-shell *::after {
+        animation-duration:.01ms!important;transition-duration:.01ms!important;
+      }
+    }
+  `;
+  document.head.append(style);
+
+  root.innerHTML = `
+    <section class="games-shell">
+      <header class="games-header">
+        <div>
+          <p class="games-eyebrow">AETHRA • GAMES DIMENSION</p>
+          <h2>🎮 Game Dimension</h2>
+          <p class="games-subtitle">Choose your game. Challenge yourself. Have fun.</p>
+        </div>
+        <div class="games-tools">
+          <button id="gVoice">Voice: ON</button>
+        </div>
+      </header>
+      <div id="gLibrary" class="game-library"></div>
+      <section id="gStage" class="game-stage" hidden>
+        <div class="game-stage-top">
+          <button id="gBack">← All Games</button>
+          <button id="gRepeat">🔊 Repeat instructions</button>
+        </div>
+        <h3 id="gTitle"></h3>
+        <p id="gInstructions"></p>
+        <div id="gBoard"></div>
+        <p id="gStatus" class="game-feedback" aria-live="polite"></p>
+        <div class="game-controls">
+          <button id="gRestart">↻ Restart</button>
+        </div>
+      </section>
+      <p class="games-footer">Offline games • Local scores • No cloud AI required</p>
+    </section>
+  `;
+
+  const $ = id => root.querySelector("#" + id);
+  const library = $("gLibrary"), stage = $("gStage"), board = $("gBoard");
+
+  function status(text, say = false) {
+    $("gStatus").textContent = text;
+    if (say) speak(text);
+  }
+
+  function btn(text, callback, cls = "") {
+    const el = document.createElement("button");
+    el.textContent = text;
+    el.className = cls;
+    el.addEventListener("click", callback);
+    return el;
+  }
+
+  function showLibrary() {
+    stopTimer();
+    active = null;
+    stage.hidden = true;
+    library.hidden = false;
+    library.replaceChildren();
+
+    games.forEach(([id,name,emoji,description,category], index) => {
+      const card = document.createElement("article");
+      card.className = "game-card";
+      card.style.animationDelay = `${index * 45}ms`;
+
+      const icon = document.createElement("div");
+      icon.className = "game-icon";
+      icon.textContent = emoji;
+
+      const title = document.createElement("h3");
+      title.textContent = name;
+
+      const desc = document.createElement("p");
+      desc.textContent = description;
+
+      const meta = document.createElement("p");
+      meta.textContent = `${category} • Wins: ${scores[id] || 0}`;
+
+      const play = btn("Enter Game →", () => start(id));
+      card.append(icon,title,desc,meta,play);
+      library.append(card);
+    });
+  }
+
+  function start(id) {
+    stopTimer();
+    active = id;
+    state = {};
+    library.hidden = false;
+    stage.hidden = false;
+    board.replaceChildren();
+    $("gStatus").textContent = "";
+
+    const game = games.find(g => g[0] === id);
+    $("gTitle").textContent = game[2] + " " + game[1];
+
+    const starts = {
+      memory:startMemory, "2048":start2048, ttt:startTTT,
+      sliding:startSliding, rps:startRPS, quiz:startQuiz,
+      pattern:startPattern, snake:startSnake
+    };
+    starts[id]();
+    speak($("gInstructions").textContent);
+  }
+
+  function stopTimer() {
+    if (gameTimer) clearInterval(gameTimer);
+    gameTimer = null;
+  }
+
+  $("gBack").addEventListener("click", showLibrary);
+  $("gRestart").addEventListener("click", () => active && start(active));
+  $("gRepeat").addEventListener("click", () => speak($("gInstructions").textContent));
+  $("gVoice").addEventListener("click", () => {
+    voice = !voice;
+    $("gVoice").textContent = "Voice: " + (voice ? "ON" : "OFF");
+    if (!voice && window.speechSynthesis) window.speechSynthesis.cancel();
+  });
+
+  // 1. MEMORY MATCH
+  function startMemory() {
+    $("gInstructions").textContent = "Flip two cards at a time. Find every matching pair. Try to use as few moves as possible.";
+    const values = ["🌙","⭐","💜","🔮","🌸","✨","🌈","🪐", "🌙","⭐","💜","🔮","🌸","✨","🌈","🪐"];
+    values.sort(() => Math.random() - .5);
+    state = {values,open:[],matched:[],moves:0,locked:false};
+    drawMemory();
+  }
+
+  function drawMemory() {
+    board.className = "game-board memory-board";
+    board.replaceChildren();
+    state.values.forEach((value,i) => {
+      const visible = state.open.includes(i) || state.matched.includes(i);
+      const el = btn(visible ? value : "?", () => flipMemory(i), "memory-card");
+      if (state.matched.includes(i)) el.classList.add("matched");
+      el.disabled = visible || state.locked;
+      board.append(el);
+    });
+    status(`Moves: ${state.moves} • Pairs: ${state.matched.length / 2}/8`);
+  }
+
+  function flipMemory(i) {
+    if (state.locked || state.open.includes(i) || state.matched.includes(i)) return;
+    state.open.push(i);
+    drawMemory();
+
+    if (state.open.length === 2) {
+      state.moves++;
+      state.locked = true;
+      const [a,b] = state.open;
+      if (state.values[a] === state.values[b]) {
+        state.matched.push(a,b);
+        state.open = [];
+        state.locked = false;
+        drawMemory();
+        if (state.matched.length === state.values.length) {
+          win("memory");
+          status(`You matched every pair in ${state.moves} moves. Fantastic!`,true);
+        }
+      } else {
+        status("Not a match. Keep remembering the cards.");
+        setTimeout(() => {
+          if (active !== "memory") return;
+          state.open = [];
+          state.locked = false;
+          drawMemory();
+        },850);
+      }
+    }
+  }
+
+  // 2. 2048
+  function start2048() {
+    $("gInstructions").textContent = "Use the arrow keys on your keyboard. Move all tiles in one direction. When two equal numbers touch, they merge: 2 plus 2 becomes 4. Reach 2048 to win.";
+    state = {grid:Array(16).fill(0),score:0,won:false,over:false};
+    add2048(); add2048(); draw2048();
+    const controls = document.createElement("div");
+    controls.className = "game-controls";
+    [["↑","up"],["←","left"],["↓","down"],["→","right"]].forEach(([label,dir]) => {
+      controls.append(btn(label,()=>move2048(dir)));
+    });
+    board.append(controls);
+  }
+
+  function add2048() {
+    const empty = state.grid.map((v,i)=>v===0?i:-1).filter(i=>i>=0);
+    if (!empty.length) return;
+    const i = empty[Math.floor(Math.random()*empty.length)];
+    state.grid[i] = Math.random()<.9 ? 2 : 4;
+  }
+
+  function draw2048() {
+    board.replaceChildren();
+    const grid = document.createElement("div");
+    grid.className = "game-board grid-2048";
+    state.grid.forEach(v => {
+      const tile = document.createElement("div");
+      tile.className = "tile-2048";
+      tile.dataset.value = v;
+      tile.textContent = v || "";
+      grid.append(tile);
+    });
+    board.append(grid);
+    const score = document.createElement("p");
+    score.textContent = "Score: " + state.score;
+    score.style.textAlign = "center";
+    board.append(score);
+  }
+
+  function move2048(dir) {
+    if (active !== "2048" || state.over) return;
+    const before = state.grid.join(",");
+    const next = Array(16).fill(0);
+
+    for (let line=0;line<4;line++) {
+      const indexes = Array.from({length:4},(_,i) =>
+        dir==="left" ? line*4+i :
+        dir==="right" ? line*4+3-i :
+        dir==="up" ? i*4+line : (3-i)*4+line
+      );
+      const vals = indexes.map(i=>state.grid[i]).filter(Boolean);
+      const merged = [];
+      for(let i=0;i<vals.length;i++) {
+        if(vals[i]===vals[i+1]) {
+          merged.push(vals[i]*2);
+          state.score += vals[i]*2;
+          i++;
+        } else merged.push(vals[i]);
+      }
+      indexes.forEach((idx,i)=>next[idx]=merged[i]||0);
+    }
+
+    state.grid = next;
+    if (before !== next.join(",")) add2048();
+    draw2048();
+
+    if (!state.won && state.grid.includes(2048)) {
+      state.won = true; win("2048"); status("You reached 2048! Amazing work!",true);
+    }
+
+    const canMove = state.grid.some((v,i) =>
+      !v || (i%4<3 && v===state.grid[i+1]) || (Math.floor(i/4)<3 && v===state.grid[i+4])
+    );
+    if (!canMove) {
+      state.over = true;
+      status("No more moves. Final score: " + state.score,true);
+    }
+  }
+
+  // 3. TIC TAC TOE
+  function startTTT() {
+    $("gInstructions").textContent = "You are X and AETHRA is O. Select a square. Make a row of three to win.";
+    state = {cells:Array(9).fill(""),turn:"X",over:false};
+    drawTTT();
+  }
+
+  const lines = [[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+  function winner(mark) { return lines.some(line=>line.every(i=>state.cells[i]===mark)); }
+
+  function drawTTT() {
+    board.className = "game-board ttt-board";
+    board.replaceChildren();
+    state.cells.forEach((v,i)=>{
+      const el = btn(v||" ",()=>playTTT(i),"ttt-cell");
+      el.disabled = !!v || state.over || state.turn!=="X";
+      board.append(el);
+    });
+    if (!state.over) status(state.turn==="X"?"Your turn.":"AETHRA is thinking...");
+  }
+
+  function findMove(mark) {
+    for(const line of lines) {
+      const marks = line.filter(i=>state.cells[i]===mark);
+      const empty = line.find(i=>!state.cells[i]);
+      if(marks.length===2 && empty!==undefined) return empty;
+    }
+    return null;
+  }
+
+  function finishTTT(mark) {
+    state.over = true;
+    if(mark==="X") {win("ttt");status("You win! Well played!",true);}
+    else if(mark==="O") status("AETHRA wins this round!",true);
+    else status("It's a draw!",true);
+    drawTTT();
+  }
+
+  function playTTT(i) {
+    if(state.over || state.cells[i] || state.turn!=="X") return;
+    state.cells[i]="X";
+    if(winner("X")) return finishTTT("X");
+    if(state.cells.every(Boolean)) return finishTTT("");
+    state.turn="O"; drawTTT();
+
+    setTimeout(()=>{
+      if(active!=="ttt" || state.over) return;
+      const move=findMove("O") ?? findMove("X") ?? state.cells.findIndex(v=>!v);
+      if(move>=0) state.cells[move]="O";
+      if(winner("O")) return finishTTT("O");
+      if(state.cells.every(Boolean)) return finishTTT("");
+      state.turn="X"; drawTTT();
+    },400);
+  }
+
+  // 4. SLIDING PUZZLE
+  function startSliding() {
+    $("gInstructions").textContent = "Arrange the numbers from 1 to 8 in order. Tap a tile next to the empty space to slide it. The blank belongs at the bottom-right.";
+    state = {tiles:[1,2,3,4,5,6,7,8,0],moves:0};
+    let previous = -1;
+    for(let n=0;n<80;n++) {
+      const empty=state.tiles.indexOf(0);
+      const choices=neighbors(empty).filter(i=>i!==previous);
+      const pick=choices[Math.floor(Math.random()*choices.length)];
+      [state.tiles[empty],state.tiles[pick]]=[state.tiles[pick],state.tiles[empty]];
+      previous=empty;
+    }
+    drawSliding();
+  }
+
+  function neighbors(i) {
+    const r=Math.floor(i/3),c=i%3,out=[];
+    if(r>0) out.push(i-3);
+    if(r<2) out.push(i+3);
+    if(c>0) out.push(i-1);
+    if(c<2) out.push(i+1);
+    return out;
+  }
+
+  function drawSliding() {
+    board.className="game-board ttt-board";
+    board.replaceChildren();
+    state.tiles.forEach((v,i)=>{
+      const el=btn(v||"",()=>slide(i),"sliding-cell");
+      if(!v) el.classList.add("empty");
+      board.append(el);
+    });
+    status("Moves: "+state.moves);
+  }
+
+  function slide(i) {
+    const empty=state.tiles.indexOf(0);
+    if(!neighbors(empty).includes(i)) return;
+    [state.tiles[empty],state.tiles[i]]=[state.tiles[i],state.tiles[empty]];
+    state.moves++;
+    drawSliding();
+    if(state.tiles.every((v,i)=>v===((i+1)%9))) {
+      win("sliding");
+      status("Puzzle solved! Excellent!",true);
+    }
+  }
+
+  // 5. ROCK PAPER SCISSORS
+  function startRPS() {
+    $("gInstructions").textContent = "Choose rock, paper or scissors. Rock beats scissors, scissors beats paper, and paper beats rock. First to three wins.";
+    state={player:0,aethra:0,round:0};
+    board.innerHTML='<div class="game-controls" id="rpsChoices"></div><h2 id="rpsReveal" style="text-align:center;font-size:42px">✊  ?  ✊</h2>';
+    const choices=[["Rock","✊"],["Paper","✋"],["Scissors","✌️"]];
+    choices.forEach(([name,emoji])=>{
+      $("rpsChoices").append(btn(emoji+" "+name,()=>playRPS(name),"rps-choice"));
+    });
+    status("First to 3 wins.");
+  }
+
+  function playRPS(choice) {
+    if(state.player>=3 || state.aethra>=3) return;
+    const options=["Rock","Paper","Scissors"];
+    const computer=options[Math.floor(Math.random()*3)];
+    const emoji={Rock:"✊",Paper:"✋",Scissors:"✌️"};
+    let result="Draw!";
+    if(choice!==computer) {
+      const playerWins=(choice==="Rock"&&computer==="Scissors")||(choice==="Paper"&&computer==="Rock")||(choice==="Scissors"&&computer==="Paper");
+      if(playerWins) {state.player++;result="You win this round!";}
+      else {state.aethra++;result="AETHRA wins this round!";}
+    }
+    $("rpsReveal").textContent=`${emoji[choice]}  VS  ${emoji[computer]}`;
+    $("rpsReveal").classList.remove("game-feedback");
+    void $("rpsReveal").offsetWidth;
+    $("rpsReveal").classList.add("game-feedback");
+    status(`${result} You ${state.player} – AETHRA ${state.aethra}`,true);
+    if(state.player===3 || state.aethra===3) {
+      if(state.player===3) {win("rps");status("You won the match!",true);}
+      else status("AETHRA won the match. Try again!",true);
+    }
+  }
+
+  // 6. QUIZ CHALLENGE
+  const questions=[
+    ["Which planet is known as the Red Planet?",["Venus","Mars","Jupiter","Mercury"],1],
+    ["How many sides does a hexagon have?",["Five","Six","Seven","Eight"],1],
+    ["What is the largest ocean?",["Atlantic","Indian","Pacific","Arctic"],2],
+    ["Which animal is the tallest?",["Elephant","Giraffe","Horse","Camel"],1],
+    ["How many days are in a leap year?",["364","365","366","367"],2],
+    ["Which gas do plants absorb?",["Oxygen","Nitrogen","Carbon dioxide","Helium"],2],
+    ["What is 12 × 8?",["86","92","96","108"],2],
+    ["Which is the closest star to Earth?",["Sirius","The Sun","Polaris","Vega"],1]
+  ];
+
+  function startQuiz() {
+    $("gInstructions").textContent="Answer each question by selecting one option. Get as many correct answers as you can.";
+    state={index:0,score:0,questions:[...questions].sort(()=>Math.random()-.5)};
+    drawQuiz();
+  }
+
+  function drawQuiz() {
+    board.replaceChildren();
+    if(state.index>=state.questions.length) {
+      board.innerHTML=`<h2 style="text-align:center">Quiz Complete!</h2><h3 style="text-align:center">Your score: ${state.score}/${state.questions.length}</h3>`;
+      if(state.score>=5) win("quiz");
+      status("Quiz finished. You got "+state.score+" correct answers.",true);
+      return;
+    }
+    const [question,options,answer]=state.questions[state.index];
+    const heading=document.createElement("h3");
+    heading.textContent=`Question ${state.index+1} of ${state.questions.length}: ${question}`;
+    board.append(heading);
+    options.forEach((option,i)=>{
+      board.append(btn(option,()=>{
+        const correct=i===answer;
+        if(correct) state.score++;
+        const buttons=board.querySelectorAll("button");
+        buttons.forEach((b,j)=>{
+          b.disabled=true;
+          if(j===answer) b.classList.add("quiz-correct");
+          else if(j===i && !correct) b.classList.add("quiz-wrong");
+        });
+        status(correct?"Correct answer!":"Not quite. The correct answer is "+options[answer]+".",true);
+        const next=btn("Next question →",()=>{
+          state.index++;
+          drawQuiz();
+        });
+        board.append(next);
+      },"quiz-option"));
+    });
+  }
+
+  // 7. PATTERN MEMORY
+  function startPattern() {
+    $("gInstructions").textContent="Watch the glowing sequence, then repeat it by pressing the coloured buttons in the same order. Each round adds one new colour.";
+    state={sequence:[],input:[],round:0,playing:false};
+    board.innerHTML='<div id="patternGrid" class="game-board" style="grid-template-columns:repeat(2,1fr);max-width:270px"></div>';
+    const colors=["🔵","🟣","🟢","🟡"];
+    state.colors=colors;
+    colors.forEach((color,i)=>{
+      const el=btn(color,()=>patternPress(i),"pattern-pad");
+      $("patternGrid").append(el);
+    });
+    nextPattern();
+  }
+
+  function flashPattern(i) {
+    const el=$("patternGrid").children[i];
+    if(!el) return;
+    el.classList.add("lit");
+    setTimeout(()=>el.classList.remove("lit"),400);
+  }
+
+  function nextPattern() {
+    state.sequence.push(Math.floor(Math.random()*4));
+    state.input=[];
+    state.playing=true;
+    status("Watch the pattern. Round "+state.sequence.length);
+    state.sequence.forEach((value,i)=>{
+      setTimeout(()=>flashPattern(value),650+i*700);
+    });
+    setTimeout(()=>{if(active==="pattern") state.playing=false;},650+state.sequence.length*700);
+  }
+
+  function patternPress(i) {
+    if(state.playing) return;
+    flashPattern(i);
+    const expected=state.sequence[state.input.length];
+    if(i!==expected) {
+      status("Sequence missed! You reached round "+state.sequence.length+". Try again!",true);
+      state.sequence=[];
+      setTimeout(()=>{if(active==="pattern") nextPattern();},900);
+      return;
+    }
+    state.input.push(i);
+    if(state.input.length===state.sequence.length) {
+      if(state.sequence.length>=10) {
+        win("pattern");
+        status("Incredible memory! You completed ten rounds!",true);
+      } else {
+        state.playing=true;
+        setTimeout(()=>{if(active==="pattern") nextPattern();},700);
+      }
+    }
+  }
+
+  // 8. SNAKE
+  function startSnake() {
+    $("gInstructions").textContent="Use the arrow keys or direction buttons to move the snake. Collect the glowing food, grow longer and avoid walls and your own tail.";
+    state={snake:[{x:7,y:7},{x:6,y:7},{x:5,y:7}],food:{x:10,y:7},score:0,over:false};
+    snakeDirection="right";
+    lastDirection="right";
+    drawSnake();
+    const controls=document.createElement("div");
+    controls.className="game-controls";
+    [["↑","up"],["←","left"],["↓","down"],["→","right"]].forEach(([label,dir])=>controls.append(btn(label,()=>setSnakeDirection(dir))));
+    board.append(controls);
+    gameTimer=setInterval(tickSnake,170);
+  }
+
+  function setSnakeDirection(dir) {
+    const opposite={up:"down",down:"up",left:"right",right:"left"};
+    if(opposite[dir]!==lastDirection) snakeDirection=dir;
+  }
+
+  function tickSnake() {
+    if(active!=="snake" || state.over) return;
+    lastDirection=snakeDirection;
+    const head={...state.snake[0]};
+    if(snakeDirection==="up") head.y--;
+    if(snakeDirection==="down") head.y++;
+    if(snakeDirection==="left") head.x--;
+    if(snakeDirection==="right") head.x++;
+
+    const eating=head.x===state.food.x && head.y===state.food.y;
+    const body=eating?state.snake:state.snake.slice(0,-1);
+    if(head.x<0||head.x>=15||head.y<0||head.y>=15||body.some(p=>p.x===head.x&&p.y===head.y)) {
+      state.over=true; stopTimer();
+      status("Game over! Your score: "+state.score,true);
+      return;
+    }
+    state.snake.unshift(head);
+    if(eating) {
+      state.score++;
+      state.food={x:Math.floor(Math.random()*15),y:Math.floor(Math.random()*15)};
+      while(state.snake.some(p=>p.x===state.food.x&&p.y===state.food.y)) {
+        state.food={x:Math.floor(Math.random()*15),y:Math.floor(Math.random()*15)};
+      }
+    } else state.snake.pop();
+    drawSnake();
+  }
+
+  function drawSnake() {
+    board.querySelector(".snake-board")?.remove();
+    const grid=document.createElement("div");
+    grid.className="snake-board";
+    for(let y=0;y<15;y++) for(let x=0;x<15;x++) {
+      const cell=document.createElement("div");
+      cell.className="snake-cell";
+      if(state.snake.some(p=>p.x===x&&p.y===y)) cell.classList.add("body");
+      if(state.food.x===x&&state.food.y===y) cell.classList.add("food");
+      grid.append(cell);
+    }
+    board.prepend(grid);
+    status("Score: "+state.score);
+  }
+
+  document.addEventListener("keydown",event=>{
+    if(!active || stage.hidden) return;
+    const map={ArrowUp:"up",ArrowDown:"down",ArrowLeft:"left",ArrowRight:"right"};
+    if(active==="2048" && map[event.key]) {
+      event.preventDefault();
+      move2048(map[event.key]);
+    }
+    if(active==="snake" && map[event.key]) {
+      event.preventDefault();
+      setSnakeDirection(map[event.key]);
+    }
+    if(active==="sliding" && map[event.key]) {
+      event.preventDefault();
+      const empty=state.tiles.indexOf(0);
+      const target=event.key==="ArrowUp"?empty+3:
+        event.key==="ArrowDown"?empty-3:
+        event.key==="ArrowLeft"?empty+1:empty-1;
+      if(target>=0&&target<9&&neighbors(empty).includes(target)) slide(target);
+    }
+  });
+
+  showLibrary();
+  console.info("AETHRA Games Center V2 loaded: 8 games available.");
+})();
